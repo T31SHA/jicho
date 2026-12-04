@@ -22,7 +22,7 @@ enum HashAuditTests {
         check("ask is not logged", HashAudit.loggedDecision("ask") == nil)
         let broken = FileManager.default.temporaryDirectory.appendingPathComponent("jicho-audit-broken-\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: broken) }
-        try "not-a-decision\n".write(to: broken, atomically: true, encoding: .utf8)
+        check("the bad file could be written", (try? "not-a-decision\n".write(to: broken, atomically: true, encoding: .utf8)) != nil)
         check("a bad last line is not followed by a new chain", !HashAudit.append(source: "island", approvalId: "req-3", decision: "allow", atMs: 4, to: broken))
         check("the bad file is left as it was", (try? String(contentsOf: broken, encoding: .utf8)) == "not-a-decision\n")
         if failures > 0 { print("\(failures) failed"); exit(1) }

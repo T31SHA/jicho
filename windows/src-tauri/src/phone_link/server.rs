@@ -391,34 +391,37 @@ where
             Some("decision") => {
                 let fingerprint = msg["fingerprint"].as_str().unwrap_or("");
                 let decision = msg["decision"].as_str().unwrap_or("");
-                // A phone that enrolled a key must sign. A phone with no key is still the fingerprint check.
                 let token = shared.hub.connection_token(id);
-                let signer = shared.devices.lock().unwrap().signer_for_token(&token);
-                if let Some(signer) = signer {
-                    let claimed = msg["deviceId"].as_str().unwrap_or("");
-                    let sig = msg["sig"].as_str().and_then(super::relay_crypto::base64url_decode).unwrap_or_default();
-                    if claimed == signer.id && !sig.is_empty() {
-                        let remote = jicho_core::approvals::RemoteDecision {
-                            approval_id: msg["approvalId"].as_str().unwrap_or("").to_string(),
-                            nonce_hex: msg["nonce"].as_str().unwrap_or("").to_string(),
-                            decision: decision.to_string(),
-                            scope: jicho_core::Scope::Once,
-                            device_id: signer.id.clone(),
-                            input_digest_hex: msg["inputDigest"].as_str().unwrap_or("").to_string(),
-                            sig,
-                        };
-                        let device = jicho_core::approvals::Device {
-                            id: signer.id,
-                            public_key: signer.public_key,
-                            biometric: false,
-                            revoked: false,
-                        };
-                        let _ = shared.hub.decide_signed(fingerprint, &remote, device, (shared.clock)());
+                let claimed = msg["deviceId"].as_str().unwrap_or("");
+                let has_signature = msg["sig"].as_str().is_some_and(|sig| !sig.is_empty());
+                let classified = shared.devices.lock().unwrap().classify_phone_decision(&token, claimed, has_signature);
+                match classified {
+                    super::devices::ClassifiedDecision::Reject => {}
+                    super::devices::ClassifiedDecision::Fingerprint => {
+                        // A connection tied to a phone that never sent a key, and no enrolled key exists to downgrade to.
+                        let _ = shared.hub.decide(fingerprint, decision, (shared.clock)());
                     }
-                } else {
-                    // The hub tells every phone when it applies one; an ignored
-                    // decision changes nothing at all.
-                    let _ = shared.hub.decide(fingerprint, decision, (shared.clock)());
+                    super::devices::ClassifiedDecision::Signed(signer) => {
+                        let sig = msg["sig"].as_str().and_then(super::relay_crypto::base64url_decode).unwrap_or_default();
+                        if !sig.is_empty() {
+                            let remote = jicho_core::approvals::RemoteDecision {
+                                approval_id: msg["approvalId"].as_str().unwrap_or("").to_string(),
+                                nonce_hex: msg["nonce"].as_str().unwrap_or("").to_string(),
+                                decision: decision.to_string(),
+                                scope: jicho_core::Scope::Once,
+                                device_id: signer.id.clone(),
+                                input_digest_hex: msg["inputDigest"].as_str().unwrap_or("").to_string(),
+                                sig,
+                            };
+                            let device = jicho_core::approvals::Device {
+                                id: signer.id,
+                                public_key: signer.public_key,
+                                biometric: false,
+                                revoked: false,
+                            };
+                            let _ = shared.hub.decide_signed(fingerprint, &remote, device, (shared.clock)());
+                        }
+                    }
                 }
             }
             Some("answer") if answers => {

@@ -29,6 +29,8 @@ interface LinkListener {
     fun onWelcome(desktopName: String, os: String) {}
     /** The desktop issued this phone its own pairing code. The shared code is no longer what this phone should send. */
     fun onDeviceCredential(token: String) {}
+    /** Same as [onDeviceCredential], and the id this phone must put in a signed decision. */
+    fun onSignedDevice(token: String, deviceId: String) {}
     /** The optional features this computer offers right now (after the welcome). */
     fun onCaps(caps: Set<String>) {}
     fun onSessions(sessions: List<SessionInfo>) {}
@@ -131,6 +133,8 @@ class LinkClient(
     private val pongWaitMs: Long = 8_000,
     /** This phone's P-256 public point. Null keeps the hello exactly as it was. */
     private val deviceKey: String? = null,
+    /** Signs decisions when this phone has an enrolled key. Null keeps the old unsigned decision. */
+    private val signer: DecisionSigner? = null,
 ) : DesktopLink {
     override val approvals = ApprovalBook(clockMs)
 
@@ -215,10 +219,21 @@ class LinkClient(
         val request = approvals.claim(fingerprint) ?: return false
         // If it cannot be sent it goes back with the time it has already used, not a fresh 120 s.
         val back = { approvals.restore(request, clockMs() - age) }
+        val signed = signer?.let { who ->
+            val id = request.approvalId
+            val nonce = request.nonce
+            val digest = request.inputDigest
+            if (id == null || nonce == null || digest == null) {
+                back()
+                return false
+            }
+            val message = DeviceKey.canonical(id, if (allow) "allow" else "deny", who.deviceId, digest, nonce)
+            SignedDecision(id, nonce, digest, who.deviceId, DeviceKey.base64Url(who.sign(message)))
+        }
         return try {
             w.execute {
                 try {
-                    send(ClientMsg.Decision(request.fingerprint, allow))
+                    send(ClientMsg.Decision(request.fingerprint, allow, signed))
                 } catch (_: IOException) {
                     back() // not sent: keep it so the user can retry while it is still valid
                     listener.onError("send", "could not reach the desktop")
@@ -352,7 +367,9 @@ class LinkClient(
                     listener.onState(LinkState.CONNECTED)
                     listener.onWelcome(msg.desktopName, msg.os)
                     val own = msg.deviceToken
-                    if (own != null && own != pairing.token) listener.onDeviceCredential(own)
+                    val deviceId = msg.deviceId
+                    if (own != null && deviceId != null) listener.onSignedDevice(own, deviceId)
+                    else if (own != null && own != pairing.token) listener.onDeviceCredential(own)
                     listener.onCaps(msg.caps)
                     // Told what it may use right away, so the Chat screen has its list when it opens.
                     if (Protocol.CAP_CHAT in msg.caps && Protocol.CAP_CHAT in caps) queue(ClientMsg.ChatModels)

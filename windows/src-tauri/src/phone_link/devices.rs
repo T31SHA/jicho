@@ -69,6 +69,68 @@ impl Registry {
         serde_json::to_string(&Stored { devices: self.devices.clone() }).unwrap_or_else(|_| "{\"devices\":[]}".into())
     }
 
+    /// How a decision from this connection may be applied.
+    ///
+    /// A phone that has enrolled a key must sign, including when it reconnects with the shared code.
+    /// The shared code cannot be tied to one key-less phone once any key exists. A list that cannot
+    /// be read is a refusal, not a return to the fingerprint.
+    pub fn decision_gate(&self, connection_token: &str) -> DecisionGate {
+        if self.broken {
+            return DecisionGate::Deny;
+        }
+        let mut matched: Option<&Device> = None;
+        for device in &self.devices {
+            if constant_eq(device.token.as_bytes(), connection_token.as_bytes()) {
+                matched = Some(device);
+            }
+        }
+        if let Some(device) = matched {
+            if device.revoked {
+                return DecisionGate::Deny;
+            }
+            if device.public_key.is_empty() {
+                return DecisionGate::Fingerprint;
+            }
+            return DecisionGate::Signature { only: Some(device.id.clone()) };
+        }
+        if self.devices.iter().any(|device| !device.public_key.is_empty()) {
+            return DecisionGate::Signature { only: None };
+        }
+        DecisionGate::Fingerprint
+    }
+
+    /// The enrolled key named by a signed decision. A revoked key and a missing list are not a signer.
+    pub fn signer_for_id(&self, id: &str) -> Option<Signer> {
+        if self.broken || id.is_empty() {
+            return None;
+        }
+        let device = self.devices.iter().find(|device| device.id == id && !device.revoked && !device.public_key.is_empty())?;
+        let public_key = b64_decode(&device.public_key)?;
+        Some(Signer { id: device.id.clone(), public_key })
+    }
+
+    /// What to do with one decision message. A required signature that is missing is a refusal.
+    pub fn classify_phone_decision(&self, connection_token: &str, device_id: &str, has_signature: bool) -> ClassifiedDecision {
+        match self.decision_gate(connection_token) {
+            DecisionGate::Deny => ClassifiedDecision::Reject,
+            DecisionGate::Fingerprint => ClassifiedDecision::Fingerprint,
+            DecisionGate::Signature { only } => {
+                if !has_signature {
+                    return ClassifiedDecision::Reject;
+                }
+                if let Some(id) = only.as_deref() {
+                    if id != device_id {
+                        return ClassifiedDecision::Reject;
+                    }
+                }
+                match self.signer_for_id(device_id) {
+                    Some(signer) => ClassifiedDecision::Signed(signer),
+                    None => ClassifiedDecision::Reject,
+                }
+            }
+        }
+    }
+
     /// True when this code belongs to a phone that has not been revoked.
     /// Every stored code is compared, so a miss does not stop early.
     pub fn accepts(&self, token: &str) -> bool {
@@ -187,6 +249,27 @@ impl Registry {
 pub struct Issued {
     pub id: String,
     pub token: String,
+}
+
+pub struct Signer {
+    pub id: String,
+    pub public_key: Vec<u8>,
+}
+
+/// Whether this connection may use the old fingerprint, must present a signature, or is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DecisionGate {
+    Fingerprint,
+    /// `only` is set when the connection's code belongs to one device: the signature must name that device.
+    Signature { only: Option<String> },
+    Deny,
+}
+
+/// The result of reading one decision against the device list.
+pub enum ClassifiedDecision {
+    Fingerprint,
+    Signed(Signer),
+    Reject,
 }
 
 fn sanitize(devices: Vec<Device>) -> Vec<Device> {
@@ -387,5 +470,44 @@ mod tests {
         let loaded = Registry::load(&store);
         assert!(loaded.is_broken());
         assert!(loaded.views().is_err());
+    }
+
+    #[test]
+    fn the_shared_code_cannot_approve_without_a_signature_once_a_key_exists() {
+        let mut registry = Registry::default();
+        let shared = "shared-token-0123456789abcd";
+        assert_eq!(registry.decision_gate(shared), DecisionGate::Fingerprint);
+        let enrolled = registry.enroll("Pixel", &sample_p256_point()).unwrap();
+        assert_eq!(registry.decision_gate(shared), DecisionGate::Signature { only: None });
+        assert!(matches!(
+            registry.classify_phone_decision(shared, "", false),
+            ClassifiedDecision::Reject
+        ));
+        assert!(matches!(
+            registry.classify_phone_decision(shared, &enrolled.id, true),
+            ClassifiedDecision::Signed(_)
+        ));
+        match registry.decision_gate(&enrolled.token) {
+            DecisionGate::Signature { only: Some(id) } => assert_eq!(id, enrolled.id),
+            other => panic!("the phone's own code must name that phone, got {other:?}"),
+        }
+        // A signature that names some other id is not this phone's key.
+        assert!(matches!(
+            registry.classify_phone_decision(&enrolled.token, "someone-else", true),
+            ClassifiedDecision::Reject
+        ));
+    }
+
+    #[test]
+    fn a_device_list_that_cannot_be_read_does_not_fall_back_to_the_fingerprint() {
+        let broken = Registry { devices: Vec::new(), broken: true };
+        assert_eq!(broken.decision_gate("shared-token-0123456789abcd"), DecisionGate::Deny);
+        assert!(matches!(
+            broken.classify_phone_decision("shared-token-0123456789abcd", "", false),
+            ClassifiedDecision::Reject
+        ));
+        let mut live = Registry::default();
+        let issued = live.issue("Phone").unwrap();
+        assert_eq!(live.decision_gate(&issued.token), DecisionGate::Fingerprint);
     }
 }

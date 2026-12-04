@@ -123,6 +123,10 @@ data class ApprovalRequest(
     val createdAtMs: Long,
     /** The computer cut the command to fit (it sends at most 500 characters): what is shown is not all of it. Additive; absent means false. */
     val truncated: Boolean = false,
+    /** Present when the desktop wants this decision signed. Absent on an older desktop. */
+    val approvalId: String? = null,
+    val nonce: String? = null,
+    val inputDigest: String? = null,
 )
 
 /** One option of a question Claude Code asked. */
@@ -142,6 +146,8 @@ sealed interface ServerMsg {
         val caps: Set<String> = emptySet(),
         /** This phone's own pairing code, when the desktop issued one. Null on an older desktop. */
         val deviceToken: String? = null,
+        /** The id the signature must name. Null on an older desktop. */
+        val deviceId: String? = null,
     ) : ServerMsg
     data class Sessions(val sessions: List<SessionInfo>) : ServerMsg
     data class Approval(val request: ApprovalRequest) : ServerMsg
@@ -183,7 +189,12 @@ sealed interface ClientMsg {
         val deviceKey: String? = null,
     ) : ClientMsg
     /** Only allow and deny exist from the phone: no "always". */
-    data class Decision(val fingerprint: String, val allow: Boolean) : ClientMsg
+    data class Decision(
+        val fingerprint: String,
+        val allow: Boolean,
+        /** Set when this phone signs the decision. Absent keeps the old two-field message. */
+        val signed: SignedDecision? = null,
+    ) : ClientMsg
     data object Ping : ClientMsg
     data object Bye : ClientMsg
     /** [picks]: one list of labels per question, in order (exactly one for a single choice). */
@@ -196,6 +207,15 @@ sealed interface ClientMsg {
     /** New chat: the computer forgets its side of the conversation and stops a running answer. */
     data object ChatReset : ClientMsg
 }
+
+/** The fields of a signed decision, besides the fingerprint the desktop already matched. */
+data class SignedDecision(
+    val approvalId: String,
+    val nonce: String,
+    val inputDigest: String,
+    val deviceId: String,
+    val sig: String,
+)
 
 /** A pairing code: the shared one, or one phone's own. */
 fun isDeviceToken(s: String): Boolean =
@@ -211,8 +231,15 @@ object Wire {
                 if (m.caps.isNotEmpty()) o.put("caps", JSONArray(m.caps))
                 if (!m.deviceKey.isNullOrEmpty()) o.put("deviceKey", m.deviceKey)
             }
-            is ClientMsg.Decision -> o.put("type", "decision").put("fingerprint", m.fingerprint)
-                .put("decision", if (m.allow) "allow" else "deny")
+            is ClientMsg.Decision -> {
+                o.put("type", "decision").put("fingerprint", m.fingerprint)
+                    .put("decision", if (m.allow) "allow" else "deny")
+                val signed = m.signed
+                if (signed != null) {
+                    o.put("approvalId", signed.approvalId).put("nonce", signed.nonce)
+                        .put("inputDigest", signed.inputDigest).put("deviceId", signed.deviceId).put("sig", signed.sig)
+                }
+            }
             ClientMsg.Ping -> o.put("type", "ping")
             ClientMsg.Bye -> o.put("type", "bye")
             is ClientMsg.Answer -> o.put("type", "answer").put("fingerprint", m.fingerprint)
@@ -238,6 +265,7 @@ object Wire {
                     o.optString("os", ""),
                     strings(o.optJSONArray("caps")),
                     o.optString("deviceToken", "").takeIf(::isDeviceToken),
+                    o.optString("deviceId", "").ifEmpty { null },
                 )
                 "sessions" -> ServerMsg.Sessions(o.getJSONArray("sessions").objects().map(::session))
                 "approval" -> ServerMsg.Approval(
@@ -248,6 +276,9 @@ object Wire {
                         command = o.getString("command"),
                         createdAtMs = o.getLong("createdAt"),
                         truncated = o.optBoolean("truncated", false),
+                        approvalId = o.optString("approvalId", "").ifEmpty { null },
+                        nonce = o.optString("nonce", "").ifEmpty { null },
+                        inputDigest = o.optString("inputDigest", "").ifEmpty { null },
                     ),
                 )
                 "approvalResolved" -> ServerMsg.ApprovalResolved(o.getString("fingerprint"))

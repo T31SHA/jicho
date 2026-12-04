@@ -19,6 +19,17 @@ class DeviceKeyTest {
         assertTrue(first.pkcs8.isNotEmpty())
         assertNull(DeviceKey.decodePoint("not-a-key"))
     }
+
+    @Test fun theSignedBytesAreTheCanonicalJsonTheDesktopChecks() {
+        val made = DeviceKey.generate()
+        val message = DeviceKey.canonical("req-1", "allow", "phone-a", "ab".repeat(32), "cd".repeat(16))
+        assertEquals(
+            """{"approval_id":"req-1","decision":"allow","device_id":"phone-a","input_digest":"${"ab".repeat(32)}","nonce":"${"cd".repeat(16)}","scope":"once"}""",
+            String(message, Charsets.UTF_8),
+        )
+        val sig = DeviceKey.sign(made.pkcs8, message)
+        assertTrue(sig.size > 64)
+    }
 }
 
 class DeviceHelloTest {

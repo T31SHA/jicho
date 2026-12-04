@@ -16,6 +16,7 @@
 
 mod admission;
 mod chat;
+mod devices;
 mod chat_backend;
 mod discovery;
 mod hub;
@@ -219,6 +220,21 @@ impl PhoneLink {
         let shared = server::Shared::with_features(
             self.hub.clone(), token, pairing::computer_name(), Some(self.chat.clone()), Arc::new(TauriFeatures { app: self.app.clone() }),
         );
+        {
+            let loaded = devices::Registry::load(&*self.store);
+            *shared.devices.lock().unwrap() = loaded;
+        }
+        let bucket = shared.devices.clone();
+        let store = self.store.clone();
+        shared.set_device_persist(Arc::new(move || {
+            let Ok(registry) = bucket.lock() else { return };
+            if registry.is_broken() {
+                return;
+            }
+            let json = registry.to_json();
+            drop(registry);
+            let _ = store.set(devices::STORE_KEY, &json);
+        }));
         let handle = {
             let shared = shared.clone();
             tauri::async_runtime::block_on(async move {
@@ -329,9 +345,13 @@ pub fn phone_link_pairing(window: WebviewWindow, link: State<PhoneLink>) -> Resu
 }
 
 fn pairing_of(link: &PhoneLink, r: &Running) -> Result<Pairing, String> {
+    let token = r.shared.token.lock().unwrap().clone();
+    pairing_with_token(link, r, &token)
+}
+
+fn pairing_with_token(link: &PhoneLink, r: &Running, token: &str) -> Result<Pairing, String> {
     let host = pairing::lan_address().map(|ip| ip.to_string()).ok_or("no local network address found")?;
     let name = r.shared.name.clone();
-    let token = r.shared.token.lock().unwrap().clone();
     let (on, url) = {
         let s = link.app.state::<Shared>();
         let s = s.settings.lock().unwrap();
@@ -377,6 +397,64 @@ pub fn phone_link_new_pairing(window: WebviewWindow, link: State<PhoneLink>) -> 
     drop(running);
     link.sync_relay();
     result
+}
+
+/// Phones that have their own code. The code itself stays in the keystore.
+#[tauri::command]
+pub fn phone_link_devices(window: WebviewWindow, link: State<PhoneLink>) -> Result<Vec<devices::DeviceView>, String> {
+    only_settings(&window)?;
+    Ok(open_registry(&link)?.views()?)
+}
+
+/// A pairing link whose code belongs to one phone. Pair again does not replace it.
+#[tauri::command]
+pub fn phone_link_issue_device(window: WebviewWindow, link: State<PhoneLink>, name: String) -> Result<Pairing, String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    let r = running.as_ref().ok_or("the phone link is off")?;
+    let issued = {
+        let mut registry = r.shared.devices.lock().unwrap();
+        registry.issue(&name)?
+    };
+    r.shared.save_devices();
+    pairing_with_token(&link, r, &issued.token)
+}
+
+/// Drops one phone. A phone still using the shared code is left connected.
+#[tauri::command]
+pub fn phone_link_revoke_device(window: WebviewWindow, link: State<PhoneLink>, id: String) -> Result<bool, String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    if let Some(r) = running.as_ref() {
+        let token = {
+            let mut registry = r.shared.devices.lock().unwrap();
+            registry.revoke(&id)
+        };
+        if let Some(token) = token {
+            r.shared.save_devices();
+            r.shared.hub.kick_token(&token, "auth", "this phone was revoked");
+            return Ok(true);
+        }
+        return Ok(false);
+    }
+    drop(running);
+    let mut registry = devices::Registry::load(&*link.store);
+    if registry.revoke(&id).is_none() {
+        return Ok(false);
+    }
+    link.store.set(devices::STORE_KEY, &registry.to_json())?;
+    Ok(true)
+}
+
+fn open_registry(link: &PhoneLink) -> Result<devices::Registry, String> {
+    if let Some(r) = link.running.lock().unwrap().as_ref() {
+        return Ok(r.shared.devices.lock().unwrap().clone());
+    }
+    let registry = devices::Registry::load(&*link.store);
+    if registry.is_broken() {
+        return Err("the saved phone list could not be read".into());
+    }
+    Ok(registry)
 }
 
 // ── Away from home Wi-Fi: the relay (Settings → Android phone) ──

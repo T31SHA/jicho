@@ -118,6 +118,8 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "phone-relay-room",
     "phone-relay-key",
     "phone-relay-access",
+    // Per-phone pairing codes and their P-256 public keys. The codes are secrets; the keys are not.
+    "phone-link-devices",
     // WhatsApp's gateway address, its credential (GOWA's user:password or OpenWA's API key) and
     // the webhook's signing secret: set from Settings through whatsapp_save_gateway, read by Rust only.
     "whatsapp-url",

@@ -57,9 +57,45 @@ class SecureStore(context: Context) {
 
     fun clearPairing() = prefs.edit().remove(PREF).apply()
 
+    /** The phone's P-256 private key and its public point, encrypted with the same Keystore key as the pairing. */
+    fun saveDeviceKey(pkcs8: ByteArray, point: String) {
+        val plain = android.util.Base64.encodeToString(pkcs8, android.util.Base64.NO_WRAP) + "\n" + point
+        prefs.edit().putString(DEVICE_PREF, encrypt(plain)).apply()
+    }
+
+    fun loadDeviceKey(): Pair<ByteArray, String>? {
+        val blob = prefs.getString(DEVICE_PREF, null) ?: return null
+        return try {
+            val plain = decrypt(blob)
+            val split = plain.indexOf('\n')
+            if (split <= 0) return null
+            val pkcs8 = android.util.Base64.decode(plain.substring(0, split), android.util.Base64.NO_WRAP)
+            val point = plain.substring(split + 1)
+            if (pkcs8.isEmpty() || org.jichobot.android.link.DeviceKey.decodePoint(point) == null) null else pkcs8 to point
+        } catch (_: Exception) {
+            prefs.edit().remove(DEVICE_PREF).apply()
+            null
+        }
+    }
+
+    private fun encrypt(plain: String): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return android.util.Base64.encodeToString(c.iv + ct, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decrypt(blob: String): String {
+        val raw = android.util.Base64.decode(blob, android.util.Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, IV_BYTES))
+        }
+        return String(c.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
+    }
+
     private companion object {
         const val ALIAS = "jichobot_pairing_key"
         const val PREF = "pairing"
+        const val DEVICE_PREF = "device-key"
         const val IV_BYTES = 12
     }
 }

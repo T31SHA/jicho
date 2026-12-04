@@ -67,6 +67,7 @@ export function phoneSection(on: boolean, makeToggle: Toggle, settings: Settings
     detail.append(
       h("div", { class: "row" }, show),
       pairingBox,
+      devicesBlock((pairing) => pairingBox.replaceChildren(...pairingRows(pairing, () => void reveal(status, true)))),
       clients,
       h("div", { class: "hint", text: t("The phone connects to {address}", { address }) }),
       h("div", { class: "hint", text: t("If Windows asks about the firewall, allow JichoBot on private networks. The phone and this computer must be on the same Wi-Fi.") }),
@@ -523,6 +524,46 @@ export function copyLinkHint(): HTMLElement {
   });
   hint.hidden = true;
   return hint;
+}
+
+/** Phones that hold their own code. The shared code, and Pair again, are unchanged above this. */
+function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLElement {
+  const box = h("div", {});
+  const redraw = () => {
+    void Bridge.phoneLinkDevices()
+      .then((list) => {
+        const rows = list.map((device) => {
+          const revoke = h("button", { text: t("Revoke") });
+          revoke.addEventListener("click", () => {
+            void Bridge.phoneLinkRevokeDevice(device.id).then(() => redraw()).catch((err) => {
+              box.replaceChildren(h("div", { class: "hint", text: String(err) }));
+            });
+          });
+          return h("div", { class: "row" }, h("span", { text: device.name }), revoke);
+        });
+        const add = h("button", { text: t("Pair a phone with its own code") });
+        add.addEventListener("click", () => {
+          void Bridge.phoneLinkIssueDevice("Phone")
+            .then((pairing) => {
+              showPairing(pairing);
+              redraw();
+            })
+            .catch((err) => {
+              box.replaceChildren(h("div", { class: "hint", text: String(err) }));
+            });
+        });
+        box.replaceChildren(
+          h("div", { class: "hint", text: t("A phone paired with its own code stays when you press Pair again. Revoke removes only that phone.") }),
+          ...rows,
+          h("div", { class: "row" }, add),
+        );
+      })
+      .catch((err) => {
+        box.replaceChildren(h("div", { class: "hint", text: String(err) }));
+      });
+  };
+  redraw();
+  return box;
 }
 
 function pairingRows(pairing: PhoneLinkPairing, again: () => void): HTMLElement[] {

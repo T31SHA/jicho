@@ -11,7 +11,8 @@ import javax.net.ssl.X509TrustManager
 /**
  * What the desktop shows as a QR code: jichobot://pair?v=1&host=...&port=...&fp=...&token=...&name=...
  * (and, when its relay is on, &relay=...&room=...&key=...&access=..., see docs/RELAY_LINK.md).
- * `fp` is the SHA-256 (hex) of the desktop's TLS certificate; `token` is the shared pairing secret.
+ * `fp` is the SHA-256 (hex) of the desktop's TLS certificate; `token` is the pairing secret
+ * (the shared code, or this phone's own code once the desktop has issued one).
  */
 data class PairingPayload(
     val host: String,

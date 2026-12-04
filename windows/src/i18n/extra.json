@@ -7638,6 +7638,51 @@
       "tr": "Hook'ları kur'a bir kez daha tıkla, ardından Cursor'u yeniden başlat: bundan önce kurulan hook'lar yanıtını beklemesine izin vermez.",
       "ko": "후크 설치를 한 번 더 누른 뒤 Cursor를 다시 시작하세요. 이전에 설치된 후크로는 답을 기다릴 수 없습니다.",
       "ja": "もう一度「フックをインストール」をクリックしてから Cursor を再起動してください。これより前にインストールされたフックでは返答を待てません。"
+    },
+    "This build has no update signing key yet, so nothing was installed.": {
+      "zh-Hans": "此构建还没有更新签名密钥，因此没有安装任何内容。",
+      "hi": "इस बिल्ड में अभी अपडेट हस्ताक्षर कुंजी नहीं है, इसलिए कुछ भी इंस्टॉल नहीं हुआ।",
+      "es": "Esta compilación aún no tiene clave de firma de actualizaciones, así que no se instaló nada.",
+      "ar": "هذا الإصدار لا يملك مفتاح توقيع للتحديث بعد، لذلك لم يُثبَّت شيء.",
+      "fr": "Cette version n'a pas encore de clé de signature des mises à jour, donc rien n'a été installé.",
+      "bn": "এই বিল্ডে এখনও আপডেট স্বাক্ষরের চাবি নেই, তাই কিছুই ইনস্টল হয়নি।",
+      "pt-BR": "Esta build ainda não tem chave de assinatura de atualização, então nada foi instalado.",
+      "ru": "В этой сборке ещё нет ключа подписи обновлений, поэтому ничего не установлено.",
+      "id": "Build ini belum punya kunci tanda tangan pembaruan, jadi tidak ada yang dipasang.",
+      "de": "Dieser Build hat noch keinen Signaturschlüssel für Updates, daher wurde nichts installiert.",
+      "tr": "Bu derlemenin henüz bir güncelleme imza anahtarı yok, bu yüzden hiçbir şey kurulmadı.",
+      "ko": "이 빌드에는 아직 업데이트 서명 키가 없어 아무것도 설치하지 않았어요.",
+      "ja": "このビルドにはまだ更新用の署名鍵がないので、何もインストールしませんでした。"
+    },
+    "This download has no signature, so nothing was installed.": {
+      "zh-Hans": "此下载没有签名，因此没有安装任何内容。",
+      "hi": "इस डाउनलोड में हस्ताक्षर नहीं है, इसलिए कुछ भी इंस्टॉल नहीं हुआ।",
+      "es": "Esta descarga no tiene firma, así que no se instaló nada.",
+      "ar": "هذا التنزيل بلا توقيع، لذلك لم يُثبَّت شيء.",
+      "fr": "Ce téléchargement n'a pas de signature, donc rien n'a été installé.",
+      "bn": "এই ডাউনলোডে স্বাক্ষর নেই, তাই কিছুই ইনস্টল হয়নি।",
+      "pt-BR": "Este download não tem assinatura, então nada foi instalado.",
+      "ru": "У этой загрузки нет подписи, поэтому ничего не установлено.",
+      "id": "Unduhan ini tidak punya tanda tangan, jadi tidak ada yang dipasang.",
+      "de": "Dieser Download hat keine Signatur, daher wurde nichts installiert.",
+      "tr": "Bu indirmenin imzası yok, bu yüzden hiçbir şey kurulmadı.",
+      "ko": "이 다운로드에는 서명이 없어 아무것도 설치하지 않았어요.",
+      "ja": "このダウンロードには署名がないので、何もインストールしませんでした。"
+    },
+    "The signature on this download does not match, so nothing was installed.": {
+      "zh-Hans": "此下载的签名不匹配，因此没有安装任何内容。",
+      "hi": "इस डाउनलोड का हस्ताक्षर मेल नहीं खाता, इसलिए कुछ भी इंस्टॉल नहीं हुआ।",
+      "es": "La firma de esta descarga no coincide, así que no se instaló nada.",
+      "ar": "توقيع هذا التنزيل غير مطابق، لذلك لم يُثبَّت شيء.",
+      "fr": "La signature de ce téléchargement ne correspond pas, donc rien n'a été installé.",
+      "bn": "এই ডাউনলোডের স্বাক্ষর মেলেনি, তাই কিছুই ইনস্টল হয়নি।",
+      "pt-BR": "A assinatura deste download não confere, então nada foi instalado.",
+      "ru": "Подпись этой загрузки не совпадает, поэтому ничего не установлено.",
+      "id": "Tanda tangan unduhan ini tidak cocok, jadi tidak ada yang dipasang.",
+      "de": "Die Signatur dieses Downloads stimmt nicht, daher wurde nichts installiert.",
+      "tr": "Bu indirmenin imzası uyuşmuyor, bu yüzden hiçbir şey kurulmadı.",
+      "ko": "이 다운로드의 서명이 맞지 않아 아무것도 설치하지 않았어요.",
+      "ja": "このダウンロードの署名が一致しないので、何もインストールしませんでした。"
     }
   }
 }

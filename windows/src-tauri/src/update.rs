@@ -237,6 +237,12 @@ pub fn pick_asset(release: &Release, kind: InstallKind) -> Option<&Asset> {
     release.assets.iter().find(|a| a.name == name && allowed_url(&a.url))
 }
 
+/// The minisign signature published next to `installer_name` (`name.minisig`).
+pub fn signature_asset<'a>(release: &'a Release, installer_name: &str) -> Option<&'a Asset> {
+    let name = format!("{installer_name}.minisig");
+    release.assets.iter().find(|a| a.name == name && allowed_url(&a.url) && (1..=16 * 1024).contains(&a.size))
+}
+
 /// What runs the downloaded installer. The setup.exe with Tauri's own update
 /// flags: `/P` passive (a progress bar, no questions), `/UPDATE` (no "reinstall
 /// or uninstall?" step, the old uninstaller never runs, shortcuts are left as
@@ -655,6 +661,10 @@ async fn run(app: &AppHandle, release: &Release, kind: InstallKind) -> Result<()
         let _ = std::fs::remove_dir_all(&dir);
         return Err(t("The download isn't the file GitHub published for this version, so nothing was installed."));
     }
+    if let Err(message) = verify_installer(app, release, &asset, &path, &dir).await {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(message);
+    }
 
     let system_root = std::env::var("SystemRoot").ok();
     let (program, args) = installer_command(kind, &path, system_root.as_deref())
@@ -664,6 +674,25 @@ async fn run(app: &AppHandle, release: &Release, kind: InstallKind) -> Result<()
         t("Windows blocked the installer. Get the new version from its release page instead.")
     })?;
     Ok(())
+}
+
+/// GitHub's digest matched. A minisign signature must match too, against the
+/// public key compiled into this build (`update.pub`). No key, no signature
+/// file, or a signature that does not verify: nothing is installed.
+async fn verify_installer(app: &AppHandle, release: &Release, asset: &Asset, path: &Path, dir: &Path) -> Result<(), String> {
+    let pubkey = crate::minisign::configured_pubkey().map_err(|_| {
+        t("This build has no update signing key yet, so nothing was installed.")
+    })?;
+    let sig = signature_asset(release, &asset.name).ok_or_else(|| t("This download has no signature, so nothing was installed."))?;
+    let sig_path = dir.join(&sig.name);
+    let got = download(app, sig, &sig_path).await?;
+    let expected = sig.digest.as_deref().and_then(parse_digest);
+    if expected.as_deref().is_some_and(|want| got != want) {
+        return Err(t("The download isn't the file GitHub published for this version, so nothing was installed."));
+    }
+    let text = std::fs::read_to_string(&sig_path).map_err(|_| t("The signature on this download does not match, so nothing was installed."))?;
+    crate::minisign::verify_file(&pubkey, path, &text, &asset.name)
+        .map_err(|_| t("The signature on this download does not match, so nothing was installed."))
 }
 
 /// Streams the asset to `path` from GitHub only, hashing as it comes, with the
@@ -956,6 +985,29 @@ mod tests {
         ];
         assert_eq!(pick_asset(&odd, InstallKind::Setup), None);
         assert_eq!(pick_asset(&odd, InstallKind::Msi), None);
+    }
+
+    #[test]
+    fn the_signature_sits_next_to_the_installer() {
+        let mut w = latest(&fixture(), "windows-v").unwrap();
+        let installer = pick_asset(&w, InstallKind::Setup).unwrap().name.clone();
+        assert!(signature_asset(&w, &installer).is_none(), "the fixture has no signature");
+        w.assets.push(Asset {
+            name: format!("{installer}.minisig"),
+            url: "https://github.com/T31SHA/jicho/releases/download/windows-v0.5.0/setup.exe.minisig".into(),
+            size: 400,
+            digest: None,
+        });
+        w.assets.push(Asset {
+            name: format!("{installer}.minisig"),
+            url: "https://evil.example.com/setup.exe.minisig".into(),
+            size: 400,
+            digest: None,
+        });
+        assert_eq!(signature_asset(&w, &installer).unwrap().url.contains("github.com"), true);
+        w.assets.retain(|a| a.url.starts_with("https://github.com"));
+        w.assets.last_mut().unwrap().size = 0;
+        assert!(signature_asset(&w, &installer).is_none(), "an empty signature is not a signature");
     }
 
     #[test]

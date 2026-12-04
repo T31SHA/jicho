@@ -1,9 +1,12 @@
 package org.jichobot.android.link
 
 import java.math.BigInteger
+import java.security.KeyFactory
 import java.security.KeyPairGenerator
+import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 
 /**
@@ -11,8 +14,41 @@ import java.util.Base64
  * encrypted by the Android Keystore. The public value is the uncompressed point
  * (0x04 || X || Y), base64url, which hello sends as `deviceKey`.
  */
+/** Signs one decision with this phone's key. */
+class DecisionSigner(val deviceId: String, val sign: (ByteArray) -> ByteArray)
+
 object DeviceKey {
     data class Generated(val pkcs8: ByteArray, val publicPoint: String)
+
+    /**
+     * The bytes `jicho-core` verifies: compact JSON, keys in order, no spaces.
+     * `scope` is always `once` on this phone.
+     */
+    fun canonical(approvalId: String, decision: String, deviceId: String, inputDigest: String, nonce: String): ByteArray {
+        val json = buildString {
+            append("{\"approval_id\":").append(quoted(approvalId))
+            append(",\"decision\":").append(quoted(decision))
+            append(",\"device_id\":").append(quoted(deviceId))
+            append(",\"input_digest\":").append(quoted(inputDigest))
+            append(",\"nonce\":").append(quoted(nonce))
+            append(",\"scope\":\"once\"}")
+        }
+        return json.toByteArray(Charsets.UTF_8)
+    }
+
+    /** DER SHA-256 ECDSA, which is what the desktop's P-256 check accepts. */
+    fun sign(pkcs8: ByteArray, message: ByteArray): ByteArray {
+        val privateKey = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
+        val signature = Signature.getInstance("SHA256withECDSA")
+        signature.initSign(privateKey)
+        signature.update(message)
+        return signature.sign()
+    }
+
+    private fun quoted(value: String): String {
+        val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        return "\"$escaped\""
+    }
 
     fun generate(): Generated {
         val generator = KeyPairGenerator.getInstance("EC")

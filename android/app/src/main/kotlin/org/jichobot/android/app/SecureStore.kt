@@ -38,7 +38,7 @@ class SecureStore(context: Context) {
     fun savePairing(p: PairingPayload) {
         // K and the relay's access key are inside the same Keystore-encrypted blob as the token: never in clear on the disk.
         val key = loadDeviceKey()
-        write(PairingCodec.encode(p), key?.first, key?.second)
+        write(PairingCodec.encode(p), key?.first, key?.second, loadDeviceId())
     }
 
     fun loadPairing(): PairingPayload? {
@@ -57,13 +57,13 @@ class SecureStore(context: Context) {
     /** Drops the pairing. The phone's own key stays, so the same phone is recognized when it pairs again. */
     fun clearPairing() {
         val key = loadDeviceKey()
-        if (key == null) clearAll() else write(null, key.first, key.second)
+        if (key == null) clearAll() else write(null, key.first, key.second, loadDeviceId())
     }
 
     /** The phone's P-256 private key and its public point, in the same encrypted blob as the pairing. */
     fun saveDeviceKey(pkcs8: ByteArray, point: String) {
         if (DeviceKey.decodePoint(point) == null || pkcs8.isEmpty()) return
-        write(currentPairingText(), pkcs8, point)
+        write(currentPairingText(), pkcs8, point, loadDeviceId())
     }
 
     fun loadDeviceKey(): Pair<ByteArray, String>? {
@@ -79,14 +79,33 @@ class SecureStore(context: Context) {
         }
     }
 
+    fun saveDeviceId(id: String) {
+        if (id.isBlank()) return
+        val key = loadDeviceKey()
+        write(currentPairingText(), key?.first, key?.second, id)
+    }
+
+    fun loadDeviceId(): String? = currentDeviceId()
+
     /** One write for the whole blob, so the pairing and the phone key cannot end up in a second preference. */
-    private fun write(pairing: String?, pkcs8: ByteArray?, point: String?) {
+    private fun write(pairing: String?, pkcs8: ByteArray?, point: String?, deviceId: String?) {
         val o = JSONObject()
         o.put("v", 2)
         if (!pairing.isNullOrEmpty()) o.put("pairing", pairing)
         if (pkcs8 != null && pkcs8.isNotEmpty()) o.put("pkcs8", Base64.encodeToString(pkcs8, Base64.NO_WRAP))
         if (!point.isNullOrEmpty()) o.put("point", point)
+        if (!deviceId.isNullOrEmpty()) o.put("deviceId", deviceId)
         prefs.edit().putString(PREF, encrypt(o.toString())).apply()
+    }
+
+    private fun currentDeviceId(): String? {
+        val plain = readPlain() ?: return null
+        if (plain.startsWith("jichobot://")) return null
+        return try {
+            JSONObject(plain).optString("deviceId", "").ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun currentPairingText(): String? {

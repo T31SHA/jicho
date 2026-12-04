@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ring::digest;
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -479,6 +480,9 @@ struct Approval {
     /// The command was longer than [`MAX_COMMAND_CHARS`] and the phone is shown only the start.
     truncated: bool,
     created_at: u64,
+    /// What a phone with its own key signs. Empty only if the random source failed.
+    nonce_hex: String,
+    input_digest_hex: String,
 }
 
 /// What reaches a connection's writer.
@@ -548,6 +552,8 @@ struct Inner {
     services: Vec<ServiceIn>,
     subs: Vec<Sub>,
     next_sub: u64,
+    /// Checks a signed phone decision once. A phone with no key does not use it.
+    engine: jicho_core::ApprovalEngine,
 }
 
 /// What became of a decision from a phone.
@@ -629,6 +635,15 @@ impl Hub {
             let tool = clip(&a.tool, 64);
             let truncated = a.command.chars().count() > MAX_COMMAND_CHARS;
             let command = clip(&a.command, MAX_COMMAND_CHARS);
+            let nonce = signing_nonce();
+            let opened = inner.engine.request_for(
+                &a.request_id,
+                command.as_bytes(),
+                jicho_core::Risk::Write,
+                nonce,
+                (now / 1000) as i64,
+                (APPROVAL_TTL_MS / 1000) as i64,
+            );
             let approval = Approval {
                 fingerprint: fingerprint(&a.pill_id, &a.session_id, &tool, &command, &a.request_id),
                 request_id: a.request_id,
@@ -637,6 +652,8 @@ impl Hub {
                 command,
                 truncated,
                 created_at: now,
+                nonce_hex: opened.nonce_hex,
+                input_digest_hex: opened.input_digest_hex,
             };
             let line = approval_line(&approval);
             inner.approval = Some(approval);
@@ -794,6 +811,50 @@ impl Hub {
             a.request_id
         };
         // Outside the lock: the host answers the agent and touches the island.
+        self.host.decide(&request_id, allow);
+        Outcome::Applied
+    }
+
+    /// The code this connection authenticated with. Empty when it is already gone.
+    pub fn connection_token(&self, id: u64) -> String {
+        self.inner.lock().unwrap().subs.iter().find(|s| s.id == id).map(|s| s.token.clone()).unwrap_or_default()
+    }
+
+    /// A decision from a phone that has its own key. The signature is checked by `jicho-core`.
+    /// A bad signature leaves the card up. The phone key is not biometric, so the engine is asked at write risk.
+    pub fn decide_signed(&self, fingerprint: &str, remote: &jicho_core::approvals::RemoteDecision, device: jicho_core::approvals::Device, now: u64) -> Outcome {
+        let allow = match remote.decision.as_str() {
+            "allow" => true,
+            "deny" => false,
+            _ => return Outcome::Invalid,
+        };
+        let request_id = {
+            let mut inner = self.inner.lock().unwrap();
+            let (truncated, created_at) = match &inner.approval {
+                Some(a) if constant_eq(a.fingerprint.as_bytes(), fingerprint.as_bytes()) && a.request_id == remote.approval_id => {
+                    (a.truncated, a.created_at)
+                }
+                _ => return Outcome::NoMatch,
+            };
+            if allow && truncated {
+                return Outcome::TooLong;
+            }
+            inner.engine.add_device(device);
+            let verified = inner.engine.resolve_remote(remote, (now / 1000) as i64);
+            let late = now.saturating_sub(created_at) > APPROVAL_TTL_MS;
+            if late || matches!(verified, Err(jicho_core::RejectReason::Expired)) {
+                if let Some(a) = inner.approval.take() {
+                    broadcast(&mut inner, &resolved_line(&a.fingerprint));
+                }
+                return Outcome::Late;
+            }
+            if verified.is_err() {
+                return Outcome::Invalid;
+            }
+            let a = inner.approval.take().expect("checked above");
+            broadcast(&mut inner, &resolved_line(&a.fingerprint));
+            a.request_id
+        };
         self.host.decide(&request_id, allow);
         Outcome::Applied
     }
@@ -1218,8 +1279,15 @@ fn approval_line(a: &Approval) -> String {
     json!({
         "type": "approval", "pillId": a.pill_id, "fingerprint": a.fingerprint,
         "tool": a.tool, "command": a.command, "truncated": a.truncated, "createdAt": a.created_at,
+        "approvalId": a.request_id, "nonce": a.nonce_hex, "inputDigest": a.input_digest_hex,
     })
     .to_string()
+}
+
+fn signing_nonce() -> [u8; 16] {
+    let mut nonce = [0u8; 16];
+    let _ = SystemRandom::new().fill(&mut nonce);
+    nonce
 }
 
 fn resolved_line(fingerprint: &str) -> String {
@@ -1524,6 +1592,40 @@ mod tests {
         // The second answer, from the same or another phone, finds nothing pending.
         assert_eq!(hub.decide(&fp, "deny", 2_001), Outcome::NoMatch);
         assert_eq!(rec.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_signed_decision_is_applied_once_and_a_bad_signature_is_not() {
+        use jicho_core::approvals::{Device, RemoteDecision, Scope};
+        use ring::rand::SystemRandom;
+        use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+        let (hub, rec) = hub();
+        let (tx, mut rx) = mpsc::channel(8);
+        hub.subscribe(tx, 1_000, false);
+        hub.publish(vec![], Some(approval("r1", "npm test")), 1_000);
+        let line = drain(&mut rx).into_iter().find(|l| l["type"] == "approval").unwrap();
+        let rng = SystemRandom::new();
+        let doc = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, doc.as_ref(), &rng).unwrap();
+        let device = Device { id: "phone-a".into(), public_key: pair.public_key().as_ref().to_vec(), biometric: false, revoked: false };
+        let mut remote = RemoteDecision {
+            approval_id: line["approvalId"].as_str().unwrap().into(),
+            nonce_hex: line["nonce"].as_str().unwrap().into(),
+            decision: "allow".into(),
+            scope: Scope::Once,
+            device_id: "phone-a".into(),
+            input_digest_hex: line["inputDigest"].as_str().unwrap().into(),
+            sig: Vec::new(),
+        };
+        remote.sig = pair.sign(&rng, &remote.canonical()).unwrap().as_ref().to_vec();
+        let fp = line["fingerprint"].as_str().unwrap().to_string();
+        let mut bad = remote.clone();
+        bad.sig[0] ^= 0xff;
+        assert_eq!(hub.decide_signed(&fp, &bad, device.clone(), 2_000), Outcome::Invalid);
+        assert!(rec.0.lock().unwrap().is_empty());
+        assert_eq!(hub.decide_signed(&fp, &remote, device.clone(), 2_000), Outcome::Applied);
+        assert_eq!(*rec.0.lock().unwrap(), vec![("r1".to_string(), true)]);
+        assert_eq!(hub.decide_signed(&fp, &remote, device, 2_001), Outcome::NoMatch);
     }
 
     #[test]

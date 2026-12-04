@@ -53,6 +53,10 @@ On Windows and Linux, GitHub's `sha256:` digest is still checked, and it is not 
 
 The Mac "open the release" action opens that Mac release's page, or the release list. It does not open GitHub's `/releases/latest`, which follows whichever release was published last.
 
+#### Shared rules crate
+
+`windows/core` (`jicho-core`) holds a session-phase reducer and an approval engine that accepts a remote allow only with a P-256 signature, once, and treats expiry as deferred. The island, the hook, and the Android app do not call it yet. Phone decisions in the apps are still the checks described above, not that engine.
+
 ### Same-user spoofing
 
 Any process running as the same user can connect to the socket or pipe and send a card. The peer check stops other users. It does not stop another program the user ran. The card should be read as "a process of yours asked". Showing the caller's executable and pid on the card is not done yet.

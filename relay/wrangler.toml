@@ -11,3 +11,10 @@ APNS_TOPIC = "org.jichobot.JichoBot.push-type.liveactivity"
 
 [observability]
 enabled = false
+
+# Pushes per source address. The secret ACCESS_KEY is set with `wrangler secret put`,
+# never in this file. The Worker also keeps its own per-isolate window (guard.ts).
+[[ratelimits]]
+name = "LIVE_ACTIVITY_LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }

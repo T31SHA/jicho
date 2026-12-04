@@ -87,6 +87,9 @@ jobs:
       - name: Test Mac update (releases, versions, where it may replace itself)
         run: bash scripts/test-mac-update.sh
 
+      - name: Test Live Activity relay access key
+        run: bash scripts/test-live-activity-auth.sh
+
       - name: Test What's new
         run: bash scripts/test-whats-new-mac.sh
 

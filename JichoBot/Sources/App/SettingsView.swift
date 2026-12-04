@@ -153,6 +153,7 @@ struct SettingsView: View {
     @AppStorage("iPhoneSyncEnabled") private var iPhoneSyncEnabled = false
     @AppStorage("iPhoneLiveActivityEnabled") private var iPhoneLiveActivityEnabled = false
     @AppStorage("iPhoneInstructionsEnabled") private var iPhoneInstructionsEnabled = false
+    @State private var liveRelayKey: String = Keychain.load(key: LiveActivityAuth.keychainAccount) ?? ""
     #endif
     @AppStorage(ClaudeHost.terminalCardsKey) private var terminalCardsEnabled = false
     @State private var customSoundCount = SoundEngine.shared.customized.count
@@ -562,6 +563,21 @@ struct SettingsView: View {
                     .disabled(!iPhoneSyncEnabled)
                     .onChange(of: iPhoneLiveActivityEnabled) { _, on in LiveActivityRelay.shared.setEnabled(on) }
                 Text(String(localized: "iphone.live-activity.description"))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                SecureField(String(localized: "iphone.live-activity.key"), text: $liveRelayKey)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!iPhoneSyncEnabled)
+                    .onChange(of: liveRelayKey) { _, value in
+                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.isEmpty {
+                            Keychain.delete(key: LiveActivityAuth.keychainAccount)
+                        } else if LiveActivityAuth.isAccessKey(trimmed) {
+                            Keychain.save(key: LiveActivityAuth.keychainAccount, value: trimmed)
+                        }
+                    }
+                Text(String(localized: "iphone.live-activity.key.help"))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -110,7 +110,7 @@ final class SettingsSearch: ObservableObject {
             e("general.recap", .general, "Weekly recap",
               ["Keep a history of my coding sessions", "Hide project names in shared images", "Clear history"]),
             e("general.language", .general, "Language", ["Restart JichoBot"]),
-            e("general.iphone", .general, "iPhone", ["iphone.sync.toggle", "iphone.live-activity.toggle", "iphone.instruction.toggle"]),
+            e("general.iphone", .general, "iPhone", ["iphone.sync.toggle", "iphone.live-activity.toggle", "iphone.live-activity.key", "iphone.instruction.toggle"]),
             e("general.android", .general, "Android phone", ["android.link.toggle", "android.link.details", "android.link.answers", "android.link.usage"]),
             // Notch → Active pills, Agents, Chat, Integrations
             e("pills.main", .pills, "settings.main-pill", ["Active pills"]),

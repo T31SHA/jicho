@@ -25,6 +25,7 @@ message. It stores nothing and logs nothing.
    npx wrangler login
    npx wrangler secret put APNS_KEY_ID      # paste the Key ID
    npx wrangler secret put APNS_KEY < ~/Downloads/AuthKey_XXXXXXXXXX.p8
+   npx wrangler secret put ACCESS_KEY       # openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
    npx wrangler deploy
    ```
    `deploy` prints the URL, like `https://jichobot-relay.<you>.workers.dev`.
@@ -32,7 +33,15 @@ message. It stores nothing and logs nothing.
 
 ## API
 
-`POST /v1/live-activity`
+`POST /v1/live-activity` with `Authorization: Bearer <ACCESS_KEY>`.
+
+The key is the Worker secret `ACCESS_KEY` (16 to 128 characters of letters, digits, `_` and `-`).
+A missing or wrong key is `401`. The worker also refuses the push when `ACCESS_KEY` was never set.
+Each address may send 30 pushes a minute (`LIVE_ACTIVITY_LIMIT`, and the same window inside the isolate).
+Past that the answer is `429`.
+
+On the Mac, Settings → iPhone → Relay access key stores the same value in the Keychain
+(`phone-live-relay-key`). It is not written to UserDefaults or to git.
 
 ```json
 { "token": "<hex>", "env": "development|production", "event": "start|update|end",

@@ -7,12 +7,30 @@
 // off. The state holds no project name, command or path (see
 // KitoActivityState.swift), and the relay builds the push itself, so it can't
 // be used to send arbitrary notifications.
+//
+// Every push requires the deploy-time ACCESS_KEY (Authorization: Bearer).
+// Unset, empty, or shorter than 16 characters: every push is refused.
+// A per-address limit (in this isolate, and the LIVE_ACTIVITY_LIMIT binding
+// when it is configured) stops the worker being used as an open push proxy.
+
+import {
+  accessKeyOk,
+  clientAddress,
+  memoryLimiter,
+  RATE_LIMIT,
+  RATE_PERIOD_MS,
+  type RateLimitBinding,
+} from "./guard.ts";
 
 export interface Env {
   APNS_KEY: string;      // contents of the AuthKey_XXXX.p8 file (secret)
   APNS_KEY_ID: string;   // the key's ID (secret)
   APNS_TEAM_ID: string;
   APNS_TOPIC: string;
+  /** Set with `wrangler secret put ACCESS_KEY`. Never in git. Unset: every push is refused. */
+  ACCESS_KEY?: string;
+  /** Optional Workers Rate Limiting binding: pushes per source address. */
+  LIVE_ACTIVITY_LIMIT?: RateLimitBinding;
 }
 
 type Event = "start" | "update" | "end";
@@ -32,69 +50,100 @@ const APNS_TIMEOUT_MS = 8000;
 const STATE_STRINGS = ["pillId", "agent", "color", "state", "statusText", "tone"] as const;
 const STATE_NUMBERS = ["stepIndex", "stepCount", "others"] as const;
 
+export interface HandleDeps {
+  fetch?: typeof fetch;
+  limiter?: RateLimitBinding;
+  now?: () => number;
+}
+
+const localLimit = memoryLimiter(RATE_LIMIT, RATE_PERIOD_MS);
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") {
-      return text(200, "JichoBot relay");
-    }
-    if (request.method !== "POST" || url.pathname !== "/v1/live-activity") {
-      return text(404, "not found");
-    }
-    // Cheap early reject, but the header can be missing (chunked) or wrong,
-    // so the body is measured again after reading.
-    if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) {
-      return text(413, "too large");
-    }
-
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
-      return text(413, "too large");
-    }
-    let body: RelayRequest;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      return text(400, "bad json");
-    }
-    const problem = validate(body);
-    if (problem) return text(400, problem);
-
-    const payload = buildPayload(body);
-    const host = body.env === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
-    const jwt = await providerToken(env);
-    let apns: Response;
-    try {
-      apns = await fetch(`https://${host}/3/device/${body.token}`, {
-        method: "POST",
-        headers: {
-          authorization: `bearer ${jwt}`,
-          "apns-topic": env.APNS_TOPIC,
-          "apns-push-type": "liveactivity",
-          // 10 is limited by an iOS budget: only for start, end and waiting-for-you.
-          "apns-priority": body.urgent || body.event !== "update" ? "10" : "5",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(APNS_TIMEOUT_MS),
-      });
-    } catch {
-      return text(504, "apns unreachable");
-    }
-    if (apns.status === 200) return text(200, "ok");
-    // Only 410 Unregistered keeps its status. Everything else is a 502 with
-    // Apple's reason in the body (e.g. BadDeviceToken), which the Mac reads.
-    const reason = await apns.text();
-    // Apple says our cached provider token is too old: sign a fresh one next time.
-    if (apns.status === 403 && reason.includes("ExpiredProviderToken")) cached = null;
-    return new Response(reason || "{}", {
-      status: apns.status === 410 ? 410 : 502,
-      headers: { "content-type": "application/json", "x-apns-status": String(apns.status) },
-    });
+  fetch(request: Request, env: Env): Promise<Response> {
+    return handle(request, env);
   },
 };
 
-function validate(body: RelayRequest): string | null {
+export async function handle(request: Request, env: Env, deps: HandleDeps = {}): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/") {
+    return text(200, "JichoBot relay");
+  }
+  if (request.method !== "POST" || url.pathname !== "/v1/live-activity") {
+    return text(404, "not found");
+  }
+
+  const ip = clientAddress(request);
+  if (env.LIVE_ACTIVITY_LIMIT) {
+    const remote = await env.LIVE_ACTIVITY_LIMIT.limit({ key: ip });
+    if (!remote.success) return text(429, "rate limited");
+  }
+  const local = await (deps.limiter ?? localLimit).limit({ key: ip });
+  if (!local.success) return text(429, "rate limited");
+
+  if (!(await accessKeyOk(env.ACCESS_KEY, request.headers.get("Authorization")))) {
+    return text(401, "unauthorized");
+  }
+
+  // Cheap early reject, but the header can be missing (chunked) or wrong,
+  // so the body is measured again after reading.
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) {
+    return text(413, "too large");
+  }
+
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+    return text(413, "too large");
+  }
+  let body: RelayRequest;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return text(400, "bad json");
+  }
+  const problem = validate(body);
+  if (problem) return text(400, problem);
+
+  const payload = buildPayload(body, deps.now ?? Date.now);
+  const host = body.env === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
+  let jwt: string;
+  try {
+    jwt = await providerToken(env, deps.now ?? Date.now);
+  } catch {
+    return text(500, "relay misconfigured");
+  }
+  const fetchImpl = deps.fetch ?? fetch;
+  let apns: Response;
+  try {
+    apns = await fetchImpl(`https://${host}/3/device/${body.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-topic": env.APNS_TOPIC,
+        "apns-push-type": "liveactivity",
+        // 10 is limited by an iOS budget: only for start, end and waiting-for-you.
+        "apns-priority": body.urgent || body.event !== "update" ? "10" : "5",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(APNS_TIMEOUT_MS),
+    });
+  } catch {
+    return text(504, "apns unreachable");
+  }
+  if (apns.status === 200) return text(200, "ok");
+  // Only 410 Unregistered keeps its status. Everything else is a 502 with
+  // Apple's reason in the body (e.g. BadDeviceToken), which the Mac reads.
+  const reason = await apns.text();
+  // Apple says our cached provider token is too old: sign a fresh one next time.
+  if (apns.status === 403 && reason.includes("ExpiredProviderToken")) cached = null;
+  return new Response(reason || "{}", {
+    status: apns.status === 410 ? 410 : 502,
+    headers: { "content-type": "application/json", "x-apns-status": String(apns.status) },
+  });
+}
+
+export function validate(body: RelayRequest): string | null {
   if (typeof body !== "object" || body === null) return "body";
   if (typeof body.token !== "string" || !/^[0-9a-f]{32,400}$/i.test(body.token)) return "token";
   if (body.env !== "development" && body.env !== "production") return "env";
@@ -120,8 +169,8 @@ function validate(body: RelayRequest): string | null {
   return null;
 }
 
-function buildPayload(body: RelayRequest) {
-  const now = Math.floor(Date.now() / 1000);
+function buildPayload(body: RelayRequest, nowMs: () => number) {
+  const now = Math.floor(nowMs() / 1000);
   // Only the known fields, so nothing else rides along.
   const state: Record<string, unknown> = {};
   for (const key of [...STATE_STRINGS, ...STATE_NUMBERS]) state[key] = body.state[key];
@@ -159,8 +208,13 @@ function buildPayload(body: RelayRequest) {
 
 let cached: { jwt: string; issuedAt: number; keyId: string } | null = null;
 
-async function providerToken(env: Env): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
+/** Tests start from an empty cache. Production never calls this. */
+export function resetProviderTokenCache(): void {
+  cached = null;
+}
+
+async function providerToken(env: Env, nowMs: () => number): Promise<string> {
+  const now = Math.floor(nowMs() / 1000);
   if (cached && cached.keyId === env.APNS_KEY_ID && now - cached.issuedAt < 50 * 60) return cached.jwt;
 
   const header = base64url(JSON.stringify({ alg: "ES256", kid: env.APNS_KEY_ID }));

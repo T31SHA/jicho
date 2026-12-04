@@ -9,11 +9,13 @@ on:
     paths:
       - 'windows/**'
       - 'scripts/test-whats-new.py'
+      - 'JichoBot/Resources/Localizable.xcstrings'
       - '.github/workflows/windows-ci.yml'
   push:
     branches: [main, master]
     paths:
       - 'windows/**'
+      - 'JichoBot/Resources/Localizable.xcstrings'
       - '.github/workflows/windows-ci.yml'
 
 permissions:

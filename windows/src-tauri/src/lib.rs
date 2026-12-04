@@ -908,6 +908,7 @@ pub fn run() {
         .manage(Chat::default())
         .manage(shortcuts::Registry::default())
         .manage(recap::load())
+        .manage(pipe::HookSessions::default())
         .invoke_handler(tauri::generate_handler![
             boot,
             mail::mail_refresh,

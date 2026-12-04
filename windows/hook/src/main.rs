@@ -278,9 +278,32 @@ fn prepare(raw: &[u8], args: &Args, env: &dyn Fn(&str) -> Option<String>, cwd: &
     // MultiEdit / Write, which the live diff needs whole (within its own limits).
     truncate_payload(&mut payload, &name);
 
+    // v2 is opt-in. Without JICHOBOT_HOOK_V2=1 the line is the v1 payload, with
+    // no version field, so an older app keeps the path it already has.
+    if let Some(map) = payload.as_object_mut() {
+        attach_v2(map, env);
+    }
+
     let mut line = payload.to_string();
     line.push('\n');
     Some(Event { line, name, question })
+}
+
+/// Adds `v: 2` and this process's pid when the operator asked for protocol v2.
+/// Anything else leaves the object untouched, including the absence of `v`.
+fn attach_v2(map: &mut Map<String, Value>, env: &dyn Fn(&str) -> Option<String>) {
+    if env("JICHOBOT_HOOK_V2").as_deref() != Some("1") {
+        return;
+    }
+    map.insert("v".into(), Value::from(2));
+    map.insert("pid".into(), Value::from(std::process::id()));
+    #[cfg(target_os = "linux")]
+    {
+        let ppid = unsafe { libc::getppid() };
+        if ppid > 1 {
+            map.insert("ppid".into(), Value::from(ppid));
+        }
+    }
 }
 
 /// Which terminal the session runs in. Unlike macOS, JichoBot here accepts events
@@ -526,6 +549,25 @@ mod tests {
         let s = v["tool_input"]["content"].as_str().unwrap();
         assert!(s.len() <= MAX_FIELD_LEN + 4);
         assert!(s.ends_with('…'));
+    }
+
+    #[test]
+    fn v2_is_off_unless_asked_and_then_only_adds_the_source() {
+        let (v, _) = run(r#"{"hook_event_name":"Stop"}"#, "", "");
+        assert!(v.get("v").is_none());
+        assert!(v.get("pid").is_none());
+        let args = Args { agent: String::new(), event: String::new() };
+        let env = env_of(&[("JICHOBOT_HOOK_V2", "1")]);
+        let ev = prepare(br#"{"hook_event_name":"Stop","cwd":"/p"}"#, &args, &env, "/").unwrap();
+        let v: Value = serde_json::from_str(ev.line.trim_end()).unwrap();
+        assert_eq!(v["v"], 2);
+        assert!(v["pid"].as_u64().is_some_and(|pid| pid > 0));
+        assert_eq!(v["hook_event_name"], "Stop");
+        assert_eq!(v["cwd"], "/p");
+        let off = env_of(&[("JICHOBOT_HOOK_V2", "0")]);
+        let ev = prepare(br#"{"hook_event_name":"Stop"}"#, &args, &off, "/").unwrap();
+        let v: Value = serde_json::from_str(ev.line.trim_end()).unwrap();
+        assert!(v.get("v").is_none());
     }
 
     #[test]

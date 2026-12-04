@@ -2398,6 +2398,7 @@ dependencies = [
  "dbus",
  "futures-util",
  "gtk",
+ "jicho-core",
  "keyring",
  "libc",
  "lopdf",

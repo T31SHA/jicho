@@ -52,6 +52,27 @@ const DECISION_TIMEOUT: Duration = Duration::from_secs(108);
 const ACK_TIMEOUT: Duration = Duration::from_millis(800);
 const MAX_PAYLOAD: usize = 1 << 20;
 
+/// Session phases for hook lines that say `v: 2`. v1 lines never touch it.
+pub struct HookSessions(pub Mutex<jicho_core::ingest::Sessions>);
+
+impl Default for HookSessions {
+    fn default() -> Self {
+        Self(Mutex::new(jicho_core::ingest::Sessions::new()))
+    }
+}
+
+/// v1 (no `v`, or anything but 2) is returned unchanged. v2 is stepped through
+/// `jicho-core` and comes back with `jicho_phase`.
+pub fn decorate(sessions: &mut jicho_core::ingest::Sessions, payload: Value) -> Value {
+    if payload.get("v").and_then(Value::as_u64) != Some(2) {
+        return payload;
+    }
+    match sessions.apply(&payload) {
+        jicho_core::ingest::Ingest::Event { payload, .. } => payload,
+        jicho_core::ingest::Ingest::Ignore => payload,
+    }
+}
+
 /// What the island can say about a permission request.
 pub enum Reply {
     /// The card is on screen and a human can act on it.
@@ -245,6 +266,13 @@ async fn handle(app: AppHandle, mut pipe: impl Relay) {
     let Ok(mut payload) = serde_json::from_slice::<Value>(line) else { return };
     if !payload.is_object() {
         return;
+    }
+    if payload.get("v").and_then(Value::as_u64) == Some(2) {
+        if let Some(book) = app.try_state::<HookSessions>() {
+            if let Ok(mut sessions) = book.0.lock() {
+                payload = decorate(&mut sessions, payload);
+            }
+        }
     }
 
     let event = payload
@@ -634,6 +662,18 @@ mod tests {
     /// The card's fast exit: the relay hanging up (Claude Code ended it because
     /// the prompt was answered in the terminal) is seen at once, and a relay
     /// that is still waiting is not mistaken for one that left.
+    #[test]
+    fn v1_is_unchanged_and_v2_gains_a_phase() {
+        let mut sessions = jicho_core::ingest::Sessions::new();
+        let v1 = json!({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "hi"});
+        assert_eq!(decorate(&mut sessions, v1.clone()), v1);
+        let v2 = decorate(&mut sessions, json!({"v": 2, "hook_event_name": "PermissionRequest", "session_id": "s", "pid": 4, "exe": "/bin/claude"}));
+        assert_eq!(v2["jicho_phase"], "awaiting_approval");
+        assert_eq!(v2["pid"], 4);
+        assert_eq!(v2["exe"], "/bin/claude");
+        assert_eq!(v2["hook_event_name"], "PermissionRequest");
+    }
+
     #[test]
     fn a_relay_that_hangs_up_is_seen_at_once() {
         block_on(async {

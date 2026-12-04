@@ -181,6 +181,10 @@ interface HookPayload {
   rate_limits?: unknown;
   /** SubagentStart / SubagentStop: "Explore", "general-purpose"…; "" for Claude Code's own helpers. */
   agent_type?: string;
+  /** 2 when the relay was started with JICHOBOT_HOOK_V2=1. Absent on the v1 path. */
+  v?: number;
+  /** Phase from jicho-core. Present only on a v2 line. */
+  jicho_phase?: string;
 }
 
 const PROJECT_ALIASES: Record<string, string> = {
@@ -677,6 +681,11 @@ function handleHook(island: Island, payload: HookPayload) {
 
     default:
       break;
+  }
+  // v2 only. A line without `v` does not write this, so the pill stays as it was.
+  if (payload.v === 2 && typeof payload.jicho_phase === "string") {
+    const task = State.tasks.find((t) => t.id === agentId);
+    if (task) task.corePhase = payload.jicho_phase;
   }
   State.notify();
 }

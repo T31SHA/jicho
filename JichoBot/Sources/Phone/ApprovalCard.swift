@@ -13,6 +13,7 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Waiting for your OK").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+            PhoneKeyFingerprintLine()
             Text(session.approvalCommand.isEmpty ? "The agent asks for a permission." : session.approvalCommand)
                 .font(.callout.monospaced())
                 .frame(maxWidth: .infinity, alignment: .leading)

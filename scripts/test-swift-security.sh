@@ -19,3 +19,6 @@ swiftc JichoBot/Sources/App/PhoneLink/ApprovalNonce.swift tests/ApprovalNonceTes
 
 swiftc JichoBot/Sources/JichoBotKit/SignedDecision.swift tests/SignedDecisionTests.swift -o "$TEST_DIR/signed-decision"
 "$TEST_DIR/signed-decision"
+
+swiftc JichoBot/Sources/Phone/PhoneSigningKey.swift tests/SecureEnclaveProbeTests.swift -o "$TEST_DIR/secure-enclave"
+"$TEST_DIR/secure-enclave"

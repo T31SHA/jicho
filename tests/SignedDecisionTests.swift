@@ -38,6 +38,12 @@ enum SignedDecisionTests {
         var unsigned = offer
         unsigned.signature = Data()
         check("an empty signature is refused", SignedDecision.check(unsigned, command: command, expectedNonce: nonce, expectedApprovalId: "req-1", pinnedKey: publicKey, usedNonces: []) == .unsigned)
+        var sessionScope = offer
+        sessionScope.scope = "session"
+        let sessionMessage = SignedDecision.canonical(approvalId: "req-1", decision: "allow", deviceId: "phone-a", inputDigest: digest, nonce: nonce, scope: "session")
+        sessionScope.signature = SignedDecision.derSignature(fromRaw: (try? key.signature(for: sessionMessage).rawRepresentation) ?? Data()) ?? Data()
+        check("a scope other than once is refused", SignedDecision.check(sessionScope, command: command, expectedNonce: nonce, expectedApprovalId: "req-1", pinnedKey: publicKey, usedNonces: []) == .scope)
+        check("the key fingerprint is 16 hex characters", SignedDecision.keyFingerprint(publicKey).count == 16)
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("ok")
     }

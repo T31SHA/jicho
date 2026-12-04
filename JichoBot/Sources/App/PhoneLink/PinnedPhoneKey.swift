@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// The iPhone public key the user pinned on this Mac. It lives in the Keychain.
@@ -33,6 +32,6 @@ final class PinnedPhoneKey: ObservableObject {
 
     var offeredFingerprint: String {
         guard let offered else { return "" }
-        return SHA256.hash(data: offered).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return SignedDecision.keyFingerprint(offered)
     }
 }

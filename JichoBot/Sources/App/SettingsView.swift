@@ -567,6 +567,9 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Button(String(localized: "iphone.pin.button")) { pinnedPhone.pinOffered() }
                         .buttonStyle(.bordered)
+                    Text(String(localized: "iphone.pin.fingerprint"))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
                     Text(pinnedPhone.offeredFingerprint)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(.secondary)

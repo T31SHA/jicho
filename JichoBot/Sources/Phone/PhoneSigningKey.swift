@@ -16,6 +16,27 @@ enum PhoneSigningKey {
     private static let enclaveTag = Data("org.jichobot.phone.signing.enclave".utf8)
     private static let softwareTag = Data("org.jichobot.phone.signing.software".utf8)
 
+    /// A throwaway Secure Enclave key, or nil when this process cannot create one.
+    /// GitHub's macOS runners and the iOS simulator cannot, so CI does not treat that as a failure.
+    static func probeEnclave() -> Data? {
+        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage], nil) else { return nil }
+        let attrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeySizeInBits as String: 256,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+            kSecPrivateKeyAttrs as String: [
+                kSecAttrIsPermanent as String: false,
+                kSecAttrAccessControl as String: access,
+            ],
+        ]
+        var error: Unmanaged<CFError>?
+        guard let privateKey = SecKeyCreateRandomKey(attrs as CFDictionary, &error),
+              let publicKey = SecKeyCopyPublicKey(privateKey),
+              let external = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+              external.count == 65, external.first == 0x04 else { return nil }
+        return external
+    }
+
     static func loadOrCreate() -> Material? {
         if let existing = load(tag: enclaveTag, hardware: true) { return existing }
         if let existing = load(tag: softwareTag, hardware: false) { return existing }

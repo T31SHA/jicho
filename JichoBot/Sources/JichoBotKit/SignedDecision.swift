@@ -28,7 +28,12 @@ enum SignedDecision {
     }
 
     enum Rejection: String {
-        case unsigned, digest, nonce, signature, unpinned, reused, identity
+        case unsigned, digest, nonce, signature, unpinned, reused, identity, scope
+    }
+
+    /// First 16 hex characters of SHA-256 of the raw public key. The iPhone and the Mac show this same string.
+    static func keyFingerprint(_ publicKey: Data) -> String {
+        SHA256.hash(data: publicKey).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Accepts only a signature from `pinnedKey`. A key that is merely present on the offer is not enough.
@@ -45,6 +50,7 @@ enum SignedDecision {
         guard offer.nonce == expectedNonce, isHex(expectedNonce, count: 32) else { return .nonce }
         guard usedNonces.contains(expectedNonce) == false else { return .reused }
         guard offer.inputDigest == inputDigest(of: command) else { return .digest }
+        guard offer.scope == "once" else { return .scope }
         guard let pinnedKey, pinnedKey == offer.publicKey else { return .unpinned }
         let message = canonical(approvalId: offer.approvalId, decision: offer.decision, deviceId: offer.deviceId, inputDigest: offer.inputDigest, nonce: offer.nonce, scope: offer.scope)
         guard verify(publicKey: offer.publicKey, message: message, derSignature: offer.signature) else { return .signature }

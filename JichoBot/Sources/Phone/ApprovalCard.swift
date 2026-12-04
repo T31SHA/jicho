@@ -69,8 +69,8 @@ struct ApprovalCard: View {
         }
         let summary = session.approvalCommand.isEmpty ? "Permission" : session.approvalCommand
         if await link.decide(decision, fingerprint: session.approvalFingerprint, pillId: session.id,
-                             approvalId: session.approvalId, nonce: session.approvalNonce, command: session.approvalCommand,
-                             summary: String(summary.prefix(200))) {
+                             summary: String(summary.prefix(200)), approvalId: session.approvalId,
+                             nonce: session.approvalNonce, command: session.approvalCommand) {
             sent = decision
             if decision == .allow { Haptics.success() } else { Haptics.impact() }
         } else {

@@ -37,6 +37,8 @@ export interface AgentTask {
   sessionCwd?: string | null;
   /** Claude Code's session, so "Open terminal" can find the window it runs in. */
   sessionId?: string | null;
+  /** Set only for a hook line with `v: 2`. The pill's own state is unchanged. */
+  corePhase?: string;
   /** Claude's final message after Stop, one line; cleared when a new turn starts. */
   finalLine?: string | null;
 }

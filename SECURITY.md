@@ -55,7 +55,7 @@ The Mac "open the release" action opens that Mac release's page, or the release 
 
 #### Shared rules crate
 
-`windows/core` (`jicho-core`) holds a session-phase reducer and an approval engine that accepts a remote allow only with a P-256 signature, once, and treats expiry as deferred. The island, the hook, and the Android app do not call it yet. Phone decisions in the apps are still the checks described above, not that engine.
+`windows/core` (`jicho-core`) holds a session-phase reducer and an approval engine that accepts a remote allow only with a P-256 signature, once, and treats expiry as deferred. The Windows and Linux hook adds `v: 2` only when `JICHOBOT_HOOK_V2=1`. The app steps those lines through the reducer and stores the phase on the pill. A line with no version is not rewritten, and the pill's existing state is not driven by that phase. Android does not call the crate. Phone decisions in the apps are still the checks described above, not that engine.
 
 ### Same-user spoofing
 

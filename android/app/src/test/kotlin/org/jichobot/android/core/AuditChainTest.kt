@@ -21,4 +21,13 @@ class AuditChainTest {
         val broken = file.readText().replace("allow", "deny")
         assertNull(chain.verify(broken))
     }
+
+    @Test
+    fun anUnparsableLastLineStopsTheChain() {
+        val file = File.createTempFile("audit-bad", ".jsonl")
+        file.writeText("not-a-decision\n")
+        val chain = AuditChain(file)
+        assertFalse(chain.append("phone", "req-1", "allow", 1_000))
+        assertEquals("not-a-decision\n", file.readText())
+    }
 }

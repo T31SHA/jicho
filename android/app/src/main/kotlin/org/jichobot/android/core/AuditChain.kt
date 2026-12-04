@@ -19,7 +19,7 @@ class AuditChain(private val file: File) {
         if (!valid(approvalId)) return false
         val existing = if (file.exists()) file.readText() else ""
         if (existing.length > MAX) return false
-        val prev = previous(existing)
+        val prev = previous(existing) ?: return false
         val canonical = """{"approval_id":"$approvalId","at_ms":$atMs,"decision":"$word","source":"$source"}"""
         val hash = hex(sha256(prev + canonical.toByteArray(Charsets.UTF_8)))
         val line = """{"approval_id":"$approvalId","at_ms":$atMs,"decision":"$word","hash":"$hash","prev":"${hex(prev)}","source":"$source"}"""
@@ -74,9 +74,10 @@ class AuditChain(private val file: File) {
         return Row(field("approval_id") ?: return null, at, field("decision") ?: return null, field("hash") ?: return null, field("prev") ?: return null, field("source") ?: return null)
     }
 
-    private fun previous(text: String): ByteArray {
+    /** An empty file starts at the zero hash. A last line that is not a decision stops the chain. */
+    private fun previous(text: String): ByteArray? {
         val last = text.split('\n').lastOrNull { it.isNotEmpty() } ?: return ByteArray(32)
-        return parse(last)?.hash?.let(::unhex) ?: ByteArray(32)
+        return parse(last)?.hash?.let(::unhex)
     }
 
     private fun valid(id: String): Boolean =

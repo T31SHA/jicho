@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.jichobot.android.R
+import org.jichobot.android.core.AuditChain
 import org.jichobot.android.core.ChatTab
 import org.jichobot.android.core.ChatTabState
 import org.jichobot.android.core.Decision
@@ -252,8 +253,13 @@ class AppModel(private val context: Context) : LinkListener {
         decisions = emptyList()
     }
 
-    fun recordDecision(d: Decision) {
+    fun recordDecision(d: Decision, approvalId: String = "") {
         decisionLog.add(d)
+        if (approvalId.isNotEmpty()) {
+            AuditChain(java.io.File(context.filesDir, "audit.jsonl")).append(
+                "phone", approvalId, if (d.allowed) "allow" else "deny", System.currentTimeMillis(),
+            )
+        }
         decisions = decisionLog.all()
     }
 
@@ -736,7 +742,7 @@ class AppModel(private val context: Context) : LinkListener {
         val ok = link?.decide(fingerprint, allow) ?: false
         if (ok && request != null) {
             // The phone's own history never keeps the command: a label and at most the program's name.
-            recordDecision(Decision(agentName(request.pillId), request.tool, org.jichobot.android.core.SafeText.requestLabel(request.tool, request.command), allow, System.currentTimeMillis()))
+            recordDecision(Decision(agentName(request.pillId), request.tool, org.jichobot.android.core.SafeText.requestLabel(request.tool, request.command), allow, System.currentTimeMillis()), fingerprint)
         }
         if (!ok) {
             message = context.getString(R.string.msg_not_pending)

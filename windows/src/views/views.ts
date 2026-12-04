@@ -146,11 +146,13 @@ export function buildHeader(actions: ViewActions): ViewHost {
     actions.setView(v);
   }
 
+  const auditNote = h("div", { class: "audit-note" });
   const el = h(
     "div",
     { id: "header" },
     h("div", { class: "tabs" }, tabHome, tabChat, tabDrop, tabLaunch),
     h("div", { class: "header-actions" }, planPills, gearBtn, soundBtn, closeBtn),
+    auditNote,
   );
   const headerActions = el.lastElementChild as HTMLElement;
 
@@ -168,6 +170,8 @@ export function buildHeader(actions: ViewActions): ViewHost {
       clear(soundBtn);
       soundBtn.append(svg(State.settings.soundEnabled ? ICONS.speakerLine : ICONS.speakerSlashLine, 18, { stroke: 1.6 }));
       closeBtn.style.display = State.pendingApproval ? "none" : "";
+      auditNote.textContent = State.auditFailure ?? "";
+      auditNote.style.display = State.auditFailure ? "" : "none";
       syncPlanPills();
       el.style.opacity = v === "confused" ? "0" : "1";
     },

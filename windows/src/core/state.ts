@@ -222,6 +222,8 @@ class AppState {
 
   tasks: AgentTask[] = [];
   focusId: string | null = null;
+  /** A tampered or full audit log, shown until the island is opened again. */
+  auditFailure: string | null = null;
 
   stateOverride: BotStateName | null = null;
 

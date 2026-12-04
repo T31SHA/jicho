@@ -519,7 +519,11 @@ async fn codex_plan_usage() -> Option<serde_json::Value> {
 
 #[tauri::command]
 fn approval_decision(app: AppHandle, request_id: String, decision: String) {
-    audit::record("island", &request_id, &decision);
+    if let Err(err) = audit::record("island", &request_id, &decision) {
+        if audit::shown_to_the_user(&err) {
+            let _ = app.emit_to(crate::island::WINDOW_LABEL, "audit-failed", err);
+        }
+    }
     recap::record_decision(&app, &request_id, &decision);
     pipe::answer(&app, &request_id, &decision);
 }

@@ -564,7 +564,7 @@ final class HookServer: @unchecked Sendable {
         // A body over the cap is not delivered. `{"ok":true}` would tell the
         // hook the event arrived. A cut-off permission hook is told to ask.
         if raw.count > Self.maxPayload {
-            sendLine(fd: fd, text: HookIngress.oversizeReply(raw))
+            sendLine(fd: fd, text: HookIngress.oversizeReply(raw: raw))
             close(fd)
             return
         }

@@ -211,7 +211,7 @@ final class ClaudeVoiceBrain {
     private static var webSearchTool: [String: Any] {
         var location: [String: Any] = ["type": "approximate", "timezone": TimeZone.current.identifier]
         if let country = Locale.current.region?.identifier, country.count == 2 { location["country"] = country }
-        return ["type": "web_search_20250305", "name": "web_search", "max_uses": 3, "user_location": location]
+        return ["type": WebSearchTool.toolType, "name": "web_search", "max_uses": 3, "user_location": location]
     }
 
     // MARK: Running a tool

@@ -305,9 +305,18 @@ body {
   transition: opacity 0.2s ease-in-out;
 }
 
+.audit-note {
+  flex: 1 0 100%;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #ffb4a8;
+  padding: 0 10px 4px;
+}
 #header {
-  height: 34px;
-  flex: 0 0 34px;
+  height: auto;
+  min-height: 34px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   margin: 0 -10px;

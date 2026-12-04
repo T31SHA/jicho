@@ -359,6 +359,10 @@ export function registerHookHandlers(island: Island) {
   void onEvent<HookPayload>("hook", (payload) => handleHook(island, payload));
   // The relay stopped waiting without a decision and the terminal has taken
   // over: a card still up for that request would be lying (#857).
+  void onEvent<string>("audit-failed", (message) => {
+    State.auditFailure = message;
+    State.notify();
+  });
   void onEvent<string>("approval-expired", (requestId) => {
     dropQueued((x) => x.requestId === requestId);
     if (State.pendingApproval?.requestId !== requestId) return;

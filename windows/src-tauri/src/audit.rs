@@ -10,6 +10,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ring::digest::{digest, SHA256};
@@ -20,6 +21,10 @@ use crate::{log, platform};
 
 const MAX_BYTES: usize = 2_000_000;
 const GENESIS: [u8; 32] = [0u8; 32];
+
+/// One append at a time. Two decisions, from the island and a phone, must not
+/// each read the same tip and then write a sibling line.
+static APPEND_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,10 +38,23 @@ struct Stored {
 }
 
 /// Records one allow or deny. A problem here is logged and does not stop the decision.
-pub fn record(source: &str, approval_id: &str, decision: &str) {
-    if let Err(err) = append_at(&path(), source, approval_id, decision, now_ms()) {
+/// A tampered or full log is also returned so the caller can show it.
+pub fn record(source: &str, approval_id: &str, decision: &str) -> Result<(), String> {
+    let result = append_at(&path(), source, approval_id, decision, now_ms());
+    if let Err(ref err) = result {
         log::line(format!("audit log: {err}"));
     }
+    result
+}
+
+/// Tampered and full logs are shown on the island. Other write problems stay in the log.
+pub fn shown_to_the_user(err: &str) -> bool {
+    err.contains("full")
+        || err.contains("was changed")
+        || err.contains("does not follow")
+        || err.contains("not a decision")
+        || err.contains("not text")
+        || err.contains("bad")
 }
 
 pub fn path() -> PathBuf {
@@ -44,6 +62,11 @@ pub fn path() -> PathBuf {
 }
 
 pub fn append_at(path: &Path, source: &str, approval_id: &str, decision: &str, at_ms: i64) -> Result<(), String> {
+    let _guard = APPEND_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    append_locked(path, source, approval_id, decision, at_ms)
+}
+
+fn append_locked(path: &Path, source: &str, approval_id: &str, decision: &str, at_ms: i64) -> Result<(), String> {
     let decision = match decision {
         "allow" | "always" => "allow",
         "deny" => "deny",
@@ -244,5 +267,41 @@ mod tests {
         assert!(append_at(&path, "island", "has space", "allow", 1).is_err());
         assert!(append_at(&path, "cloud", "req-1", "allow", 1).is_err());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn concurrent_appends_stay_one_chain() {
+        let path = temp();
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let path = path.clone();
+                scope.spawn(move || {
+                    append_at(&path, if i % 2 == 0 { "island" } else { "phone" }, &format!("req-{i}"), "allow", 1_000 + i).unwrap();
+                });
+            }
+        });
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(verify(&text).unwrap(), 8);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_tampered_or_full_log_is_shown_and_not_extended() {
+        let path = temp();
+        append_at(&path, "island", "req-1", "allow", 1_000).unwrap();
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(&path, original.replace("allow", "deny")).unwrap();
+        let err = append_at(&path, "phone", "req-2", "allow", 2_000).unwrap_err();
+        assert!(shown_to_the_user(&err), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
+
+        let full = temp();
+        fs::write(&full, "x".repeat(MAX_BYTES + 1)).unwrap();
+        let err = append_at(&full, "island", "req-3", "deny", 3_000).unwrap_err();
+        assert!(shown_to_the_user(&err), "{err}");
+        assert!(err.contains("full"));
+        assert_eq!(fs::metadata(&full).unwrap().len(), (MAX_BYTES + 1) as u64);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&full);
     }
 }

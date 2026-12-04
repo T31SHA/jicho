@@ -27,6 +27,9 @@ struct SessionItem: Identifiable, Codable, Equatable {
     let needsApproval: Bool
     let approvalCommand: String
     let approvalFingerprint: String
+    /// Request id and nonce the signature is bound to. Empty on a session that is not waiting.
+    let approvalId: String
+    let approvalNonce: String
     /// The Mac runs instructions sent from here for this session (GitHub build, switch on).
     let acceptsInstructions: Bool
     let question: String
@@ -48,6 +51,8 @@ struct SessionItem: Identifiable, Codable, Equatable {
         needsApproval = record["needsApproval"] as? Bool ?? false
         approvalCommand = record.encryptedValues["approvalCommand"] as? String ?? ""
         approvalFingerprint = record["approvalFingerprint"] as? String ?? ""
+        approvalId = record["approvalId"] as? String ?? ""
+        approvalNonce = record["approvalNonce"] as? String ?? ""
         acceptsInstructions = record["acceptsInstructions"] as? Bool ?? false
         question = record.encryptedValues["question"] as? String ?? ""
         questionPayload = QuestionPayload.decode(record.encryptedValues["questionPayload"] as? String ?? "")
@@ -591,9 +596,25 @@ final class PhoneLink {
     /// Mac's 2-minute wait has expired rather than been answered.
     var reviewSince: Date?
 
-    /// Sends allow / deny for one exact request. The Mac applies it only if the
-    /// fingerprint still matches the request it is waiting on.
-    func decide(_ decision: Decision, fingerprint: String, pillId: String, summary: String) async -> Bool {
+    /// Sends a signed allow / deny for one exact request. An unsigned record is not written.
+    /// The Mac applies it only for the pinned key, the nonce, and the command's digest.
+    func decide(_ decision: Decision, fingerprint: String, pillId: String, summary: String, approvalId: String = "", nonce: String = "", command: String = "") async -> Bool {
+        let session = sessions.first { $0.approvalFingerprint == fingerprint && ($0.id == pillId || pillId.isEmpty) }
+            ?? sessions.first { $0.approvalFingerprint == fingerprint }
+        let approvalId = approvalId.isEmpty ? (session?.approvalId ?? "") : approvalId
+        let nonce = nonce.isEmpty ? (session?.approvalNonce ?? "") : nonce
+        let command = command.isEmpty ? (session?.approvalCommand ?? "") : command
+        guard approvalId.isEmpty == false, nonce.count == 32,
+              let material = PhoneSigningKey.loadOrCreate() else {
+            lastPong = "This iPhone could not sign the decision."
+            return false
+        }
+        let digest = SignedDecision.inputDigest(of: command)
+        let message = SignedDecision.canonical(approvalId: approvalId, decision: decision.rawValue, deviceId: material.deviceId, inputDigest: digest, nonce: nonce)
+        guard let signature = PhoneSigningKey.sign(message, key: material.privateKey) else {
+            lastPong = "This iPhone could not sign the decision."
+            return false
+        }
         let record = CKRecord(recordType: "Decision",
                               recordID: CKRecord.ID(recordName: "decision-\(UUID().uuidString)", zoneID: Self.zoneID))
         record["fingerprint"] = fingerprint
@@ -601,6 +622,13 @@ final class PhoneLink {
         record["decision"] = decision.rawValue
         record["decidedAt"] = Date()
         record["deviceName"] = UIDevice.current.name
+        record["approvalId"] = approvalId
+        record["nonce"] = nonce
+        record["inputDigest"] = digest
+        record["deviceId"] = material.deviceId
+        record["scope"] = "once"
+        record["signature"] = signature.base64EncodedString()
+        record["publicKey"] = material.publicKey.base64EncodedString()
         do {
             _ = try await database.save(record)
             history.insert(DecisionLog(decision: decision, pillId: pillId, summary: summary, date: .now), at: 0)

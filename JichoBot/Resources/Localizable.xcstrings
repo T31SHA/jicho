@@ -64904,6 +64904,24 @@
         }
       }
     },
+    "iphone.pin.button": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Pin this iPhone" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "釘選這部 iPhone" } }
+      }
+    },
+    "iphone.pin.fingerprint": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Key fingerprint. It must match the iPhone." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "金鑰指紋。必須和 iPhone 上的相同。" } }
+      }
+    },
+    "iphone.pin.help": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This iPhone wants to sign approvals. Compare this fingerprint with the one on the iPhone. Pin the key only when they match. The key stays in the Keychain, not in iCloud." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這部 iPhone 想簽署核准。請把這個指紋和 iPhone 上的指紋比對，兩者相同才釘選金鑰。金鑰存在鑰匙圈，不在 iCloud。" } }
+      }
+    },
     "iphone.sync.toggle": {
       "localizations": {
         "ar": {

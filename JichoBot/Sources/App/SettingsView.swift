@@ -151,6 +151,7 @@ struct SettingsView: View {
     @State private var colorPalettePill: String? = nil
     #if PHONE_LINK
     @AppStorage("iPhoneSyncEnabled") private var iPhoneSyncEnabled = false
+    @ObservedObject private var pinnedPhone = PinnedPhoneKey.shared
     @AppStorage("iPhoneLiveActivityEnabled") private var iPhoneLiveActivityEnabled = false
     @AppStorage("iPhoneInstructionsEnabled") private var iPhoneInstructionsEnabled = false
     @State private var liveRelayKey: String = Keychain.load(key: LiveActivityAuth.keychainAccount) ?? ""
@@ -559,6 +560,20 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if pinnedPhone.offered != nil {
+                    Text(String(localized: "iphone.pin.help"))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(String(localized: "iphone.pin.button")) { pinnedPhone.pinOffered() }
+                        .buttonStyle(.bordered)
+                    Text(String(localized: "iphone.pin.fingerprint"))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Text(pinnedPhone.offeredFingerprint)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
                 Toggle(String(localized: "iphone.live-activity.toggle"), isOn: $iPhoneLiveActivityEnabled)
                     .disabled(!iPhoneSyncEnabled)
                     .onChange(of: iPhoneLiveActivityEnabled) { _, on in LiveActivityRelay.shared.setEnabled(on) }

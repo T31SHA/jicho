@@ -110,6 +110,8 @@ struct AgentsTab: View {
                                 .opacity(max(0, 1 + pull / 160))
                         }
                     TodayCard(link: link)
+                    PhoneKeyFingerprintLine()
+                        .padding(.horizontal, 4)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
@@ -222,7 +224,8 @@ enum QuickDecision {
         }
         let summary = session.approvalCommand.isEmpty ? "Permission" : session.approvalCommand
         let sent = await link.decide(.allow, fingerprint: session.approvalFingerprint, pillId: session.id,
-                                     summary: String(summary.prefix(200)))
+                                     summary: String(summary.prefix(200)), approvalId: session.approvalId,
+                                     nonce: session.approvalNonce, command: session.approvalCommand)
         if sent { Haptics.success() } else { Haptics.error() }
         return sent
     }
@@ -230,7 +233,8 @@ enum QuickDecision {
     static func deny(_ session: SessionItem, link: PhoneLink) async -> Bool {
         let summary = session.approvalCommand.isEmpty ? "Permission" : session.approvalCommand
         let sent = await link.decide(.deny, fingerprint: session.approvalFingerprint, pillId: session.id,
-                                     summary: String(summary.prefix(200)))
+                                     summary: String(summary.prefix(200)), approvalId: session.approvalId,
+                                     nonce: session.approvalNonce, command: session.approvalCommand)
         if sent { Haptics.impact() } else { Haptics.error() }
         return sent
     }
@@ -575,5 +579,28 @@ struct TodayCard: View {
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The same 16 hex characters the Mac shows next to Pin this iPhone.
+struct PhoneKeyFingerprintLine: View {
+    @State private var fingerprint = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Key fingerprint")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(fingerprint.isEmpty ? "…" : fingerprint)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+            Text("Compare this with the Mac before you pin the key. They must be the same.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear {
+            guard fingerprint.isEmpty, let key = PhoneSigningKey.loadOrCreate() else { return }
+            fingerprint = SignedDecision.keyFingerprint(key.publicKey)
+        }
     }
 }

@@ -10,3 +10,19 @@ export function phaseText(task: { corePhase?: string; state: string }): string {
   const phase = task.corePhase?.trim();
   return phase ? phase : task.state;
 }
+
+/**
+ * Two or more agent sessions get the list, and those pills leave the grid.
+ * One agent session stays in the grid, including when it is not the focused pill.
+ */
+export function pillsBesideList<T extends { id: string; source: string }>(
+  tasks: T[],
+  focusId: string | null,
+): { list: T[]; pills: T[] } {
+  const sessions = tasks.filter((task) => task.source === "agent");
+  const others = tasks.filter((task) => task.id !== focusId);
+  if (sessions.length >= 2) {
+    return { list: sessions, pills: others.filter((task) => task.source !== "agent").slice(0, 4) };
+  }
+  return { list: [], pills: others.slice(0, 4) };
+}

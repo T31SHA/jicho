@@ -5,13 +5,17 @@ import Foundation
 /// the hash is SHA-256 of the previous hash and the canonical decision.
 /// The command is not stored. A failure to write does not stop the decision.
 enum HashAudit {
-    static func record(source: String, approvalId: String, decision: String) {
-        let word: String
+    /// Plan approvals are allows. Rejecting a plan is a deny. Ask is not logged.
+    static func loggedDecision(_ decision: String) -> String? {
         switch decision {
-        case "allow", "always": word = "allow"
-        case "deny": word = "deny"
-        default: return
+        case "allow", "always", "plan_auto", "plan_default": return "allow"
+        case "deny", "plan_change": return "deny"
+        default: return nil
         }
+    }
+
+    static func record(source: String, approvalId: String, decision: String) {
+        guard let word = loggedDecision(decision) else { return }
         guard source == "island" || source == "phone", valid(approvalId) else { return }
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("JichoBot", isDirectory: true)
@@ -24,7 +28,16 @@ enum HashAudit {
         guard source == "island" || source == "phone", decision == "allow" || decision == "deny", valid(approvalId) else { return false }
         let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         guard existing.utf8.count < 2_000_000 else { return false }
-        let prev = previousHash(existing)
+        let prev: Data
+        switch tail(of: existing) {
+        case .broken:
+            NSLog("JichoBot audit: audit.jsonl ends with a line that is not a decision, so the chain is not extended")
+            return false
+        case .empty:
+            prev = Data(repeating: 0, count: 32)
+        case .hash(let hash):
+            prev = hash
+        }
         let canonical = #"{"approval_id":"\#(approvalId)","at_ms":\#(atMs),"decision":"\#(decision)","source":"\#(source)"}"#
         var data = prev
         data.append(contentsOf: canonical.utf8)
@@ -82,12 +95,15 @@ enum HashAudit {
         let source: String
     }
 
-    private static func previousHash(_ text: String) -> Data {
+    private enum Tail { case empty, hash(Data), broken }
+
+    /// An empty file starts at the zero hash. A last line that is not a decision is a break, not a new chain.
+    private static func tail(of text: String) -> Tail {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
-        guard let last = lines.last,
-              let row = try? JSONDecoder().decode(Row.self, from: Data(last.utf8)),
-              let hash = hex(row.hash) else { return Data(repeating: 0, count: 32) }
-        return hash
+        guard let last = lines.last else { return .empty }
+        guard let row = try? JSONDecoder().decode(Row.self, from: Data(last.utf8)),
+              let hash = hex(row.hash), hash.count == 32 else { return .broken }
+        return .hash(hash)
     }
 
     private static func valid(_ id: String) -> Bool {

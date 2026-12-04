@@ -6,7 +6,7 @@ import { h, svg, clear, dot } from "./dom";
 import { ICONS } from "./icons";
 import { Ticker } from "./ticker";
 import { State, type AgentTask } from "../core/state";
-import { listedSessions, phaseText } from "../island/sessions";
+import { phaseText, pillsBesideList } from "../island/sessions";
 import { washRGBA, type IslandViewName, type Wash } from "../core/layout";
 import { createMiniBot, pruneMiniBots } from "../kito/minibots";
 import { buildPrompt } from "./chat";
@@ -447,8 +447,9 @@ function buildOverview(actions: ViewActions): ViewHost {
       highlightRow(rows, State.cardSelection, State.cardSelection !== shownSelection);
       shownSelection = State.cardSelection;
 
-      const sessions = listedSessions(State.tasks);
-      const others = State.otherTasks.filter((t) => t.source !== "agent").slice(0, 4);
+      const beside = pillsBesideList(State.tasks, State.focusId);
+      const sessions = beside.list;
+      const others = beside.pills;
       const pillKey = [
         sessions.map((t) => `${t.id}:${t.name}:${t.state}:${t.corePhase ?? ""}`).join("|"),
         others.map((t) => `${t.id}:${t.color}:${t.pillBadge ?? ""}`).join("|"),

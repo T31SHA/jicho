@@ -742,7 +742,9 @@ class AppModel(private val context: Context) : LinkListener {
         val ok = link?.decide(fingerprint, allow) ?: false
         if (ok && request != null) {
             // The phone's own history never keeps the command: a label and at most the program's name.
-            recordDecision(Decision(agentName(request.pillId), request.tool, org.jichobot.android.core.SafeText.requestLabel(request.tool, request.command), allow, System.currentTimeMillis()), fingerprint)
+            // The approval id when the desktop sent one. Older desktops only have the fingerprint.
+            val auditId = request.approvalId?.takeIf { it.isNotEmpty() } ?: fingerprint
+            recordDecision(Decision(agentName(request.pillId), request.tool, org.jichobot.android.core.SafeText.requestLabel(request.tool, request.command), allow, System.currentTimeMillis()), auditId)
         }
         if (!ok) {
             message = context.getString(R.string.msg_not_pending)

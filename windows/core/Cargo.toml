@@ -1,0 +1,12 @@
+[package]
+name = "jicho-core"
+description = "Shared event and approval rules for JichoBot. No UI and no socket."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ring = "0.17"
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"

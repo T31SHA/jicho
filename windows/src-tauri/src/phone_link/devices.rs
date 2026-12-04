@@ -1,0 +1,391 @@
+// One pairing code per phone, and the P-256 public key that phone may send with hello.
+//
+// The shared code still works. A phone that has its own code keeps it when the user presses
+// Pair again. Revoke closes the connection that used that code and rejects it afterwards.
+// The private key stays on the phone. This list only stores the public key, and the code,
+// in the OS keystore.
+
+use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
+
+use super::hub::constant_eq;
+use super::pairing::{self, SecretStore};
+
+pub const STORE_KEY: &str = "phone-link-devices";
+
+const MAX_LIVE: usize = 8;
+const MAX_STORED: usize = 32;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Device {
+    id: String,
+    name: String,
+    #[serde(default)]
+    public_key: String,
+    token: String,
+    #[serde(default)]
+    revoked: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Registry {
+    devices: Vec<Device>,
+    /// The keystore held something that was not this list. Refuse to overwrite it.
+    broken: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stored {
+    devices: Vec<Device>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceView {
+    pub id: String,
+    pub name: String,
+    pub has_key: bool,
+}
+
+impl Registry {
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
+    pub fn load(store: &dyn SecretStore) -> Registry {
+        let Some(raw) = store.get(STORE_KEY) else {
+            return Registry::default();
+        };
+        match serde_json::from_str::<Stored>(&raw) {
+            Ok(stored) => Registry { devices: sanitize(stored.devices), broken: false },
+            Err(_) => Registry { devices: Vec::new(), broken: true },
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(&Stored { devices: self.devices.clone() }).unwrap_or_else(|_| "{\"devices\":[]}".into())
+    }
+
+    /// True when this code belongs to a phone that has not been revoked.
+    /// Every stored code is compared, so a miss does not stop early.
+    pub fn accepts(&self, token: &str) -> bool {
+        if self.broken || !pairing::is_token(token) {
+            return false;
+        }
+        let mut ok = false;
+        for device in &self.devices {
+            let same = constant_eq(device.token.as_bytes(), token.as_bytes());
+            if same && !device.revoked {
+                ok = true;
+            }
+        }
+        ok
+    }
+
+    /// A new code, with no key yet. The phone can attach its key on hello.
+    pub fn issue(&mut self, name: &str) -> Result<Issued, String> {
+        self.room()?;
+        let device = Device {
+            id: random_id()?,
+            name: clean_name(name),
+            public_key: String::new(),
+            token: random_token()?,
+            revoked: false,
+        };
+        let issued = Issued { id: device.id.clone(), token: device.token.clone() };
+        self.devices.push(device);
+        Ok(issued)
+    }
+
+    /// The shared code was accepted and the phone sent a P-256 public key.
+    /// The same key returns the same code. A revoked key is refused.
+    pub fn enroll(&mut self, name: &str, public_key: &str) -> Result<Issued, String> {
+        let key = normalize_key(public_key).ok_or("bad public key")?;
+        if let Some(device) = self.devices.iter().find(|d| d.public_key == key) {
+            if device.revoked {
+                return Err("revoked".into());
+            }
+            return Ok(Issued { id: device.id.clone(), token: device.token.clone() });
+        }
+        self.room()?;
+        let device = Device {
+            id: random_id()?,
+            name: clean_name(name),
+            public_key: key,
+            token: random_token()?,
+            revoked: false,
+        };
+        let issued = Issued { id: device.id.clone(), token: device.token.clone() };
+        self.devices.push(device);
+        Ok(issued)
+    }
+
+    /// The phone authenticated with its own code and sent a public key. Bind it if this code has none.
+    pub fn attach_key(&mut self, token: &str, public_key: &str) -> Result<Issued, String> {
+        let key = normalize_key(public_key).ok_or("bad public key")?;
+        if self.devices.iter().any(|d| d.public_key == key && !constant_eq(d.token.as_bytes(), token.as_bytes())) {
+            return Err("key already used".into());
+        }
+        let device = self
+            .devices
+            .iter_mut()
+            .find(|d| !d.revoked && constant_eq(d.token.as_bytes(), token.as_bytes()))
+            .ok_or("unknown phone")?;
+        if device.public_key.is_empty() {
+            device.public_key = key;
+        } else if device.public_key != key {
+            return Err("different key".into());
+        }
+        Ok(Issued { id: device.id.clone(), token: device.token.clone() })
+    }
+
+    /// Revoke one phone. The returned code is what a live connection authenticated with.
+    pub fn revoke(&mut self, id: &str) -> Option<String> {
+        let device = self.devices.iter_mut().find(|d| d.id == id && !d.revoked)?;
+        device.revoked = true;
+        let token = device.token.clone();
+        self.trim();
+        Some(token)
+    }
+
+    pub fn views(&self) -> Result<Vec<DeviceView>, String> {
+        if self.broken {
+            return Err("the saved phone list could not be read".into());
+        }
+        Ok(self
+            .devices
+            .iter()
+            .filter(|d| !d.revoked)
+            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), has_key: !d.public_key.is_empty() })
+            .collect())
+    }
+
+    fn room(&mut self) -> Result<(), String> {
+        if self.broken {
+            return Err("the saved phone list could not be read".into());
+        }
+        if self.devices.iter().filter(|d| !d.revoked).count() >= MAX_LIVE {
+            return Err("too many phones".into());
+        }
+        self.trim();
+        Ok(())
+    }
+
+    fn trim(&mut self) {
+        while self.devices.len() > MAX_STORED {
+            let Some(index) = self.devices.iter().position(|d| d.revoked) else {
+                break;
+            };
+            self.devices.remove(index);
+        }
+    }
+}
+
+pub struct Issued {
+    pub id: String,
+    pub token: String,
+}
+
+fn sanitize(devices: Vec<Device>) -> Vec<Device> {
+    devices
+        .into_iter()
+        .filter_map(|mut device| {
+            if !pairing::is_token(&device.token) {
+                return None;
+            }
+            if !device.public_key.is_empty() {
+                device.public_key = normalize_key(&device.public_key)?;
+            }
+            Some(device)
+        })
+        .collect()
+}
+
+fn clean_name(name: &str) -> String {
+    let trimmed = name.trim();
+    let source = if trimmed.is_empty() { "Phone" } else { trimmed };
+    source.chars().filter(|c| !c.is_control()).take(48).collect()
+}
+
+fn random_id() -> Result<String, String> {
+    let mut bytes = [0u8; 8];
+    SystemRandom::new().fill(&mut bytes).map_err(|_| "no secure random source".to_string())?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn random_token() -> Result<String, String> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut bytes = [0u8; 32];
+    SystemRandom::new().fill(&mut bytes).map_err(|_| "no secure random source".to_string())?;
+    Ok(bytes.iter().map(|b| ALPHABET[(b & 63) as usize] as char).collect())
+}
+
+/// Canonical base64url of a P-256 uncompressed point, or nothing if it is not one.
+pub fn normalize_key(text: &str) -> Option<String> {
+    let point = b64_decode(text.trim())?;
+    if point.len() != 65 || point[0] != 0x04 {
+        return None;
+    }
+    let mine = EphemeralPrivateKey::generate(&ECDH_P256, &SystemRandom::new()).ok()?;
+    let peer = UnparsedPublicKey::new(&ECDH_P256, &point);
+    // Agreeing throws the shared secret away. It is only a check that the point is on the curve.
+    agree_ephemeral(mine, &peer, |_| ()).ok()?;
+    Some(b64_encode(&point))
+}
+
+fn b64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    let mut i = 0;
+    while i + 3 <= bytes.len() {
+        let n = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8) | bytes[i + 2] as u32;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        out.push(TABLE[(n & 63) as usize] as char);
+        i += 3;
+    }
+    if i < bytes.len() {
+        let mut n = (bytes[i] as u32) << 16;
+        if bytes.len() - i == 2 {
+            n |= (bytes[i + 1] as u32) << 8;
+        }
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        if bytes.len() - i == 2 {
+            out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+fn b64_decode(text: &str) -> Option<Vec<u8>> {
+    let cleaned: String = text.chars().filter(|c| !c.is_whitespace() && *c != '=').map(|c| match c {
+        '+' => '-',
+        '/' => '_',
+        other => other,
+    }).collect();
+    let bytes = cleaned.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 4 <= bytes.len() {
+        let n = ((b64_val(bytes[i])? as u32) << 18)
+            | ((b64_val(bytes[i + 1])? as u32) << 12)
+            | ((b64_val(bytes[i + 2])? as u32) << 6)
+            | b64_val(bytes[i + 3])? as u32;
+        out.push((n >> 16) as u8);
+        out.push((n >> 8) as u8);
+        out.push(n as u8);
+        i += 4;
+    }
+    match bytes.len() - i {
+        0 => {}
+        2 => {
+            let hi = b64_val(bytes[i])?;
+            let lo = b64_val(bytes[i + 1])?;
+            if lo & 0x0f != 0 {
+                return None;
+            }
+            out.push((hi << 2) | (lo >> 4));
+        }
+        3 => {
+            let a = b64_val(bytes[i])?;
+            let b = b64_val(bytes[i + 1])?;
+            let c = b64_val(bytes[i + 2])?;
+            if c & 0x03 != 0 {
+                return None;
+            }
+            out.push((a << 2) | (b >> 4));
+            out.push((b << 4) | (c >> 2));
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+fn b64_val(c: u8) -> Option<u8> {
+    match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'-' => Some(62),
+        b'_' => Some(63),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+pub fn sample_p256_point() -> String {
+    use ring::signature::{self, KeyPair};
+    let rng = SystemRandom::new();
+    let pkcs8 = signature::EcdsaKeyPair::generate_pkcs8(&signature::ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+    let pair = signature::EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng).unwrap();
+    normalize_key(&b64_encode(pair.public_key().as_ref())).expect("ring produced a P-256 point")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::phone_link::pairing::tests::MemStore;
+
+    #[test]
+    fn a_device_code_works_until_revoke_and_survives_a_reload() {
+        let mut registry = Registry::default();
+        let issued = registry.issue("Pixel").unwrap();
+        assert!(registry.accepts(&issued.token));
+        let store = MemStore::default();
+        store.set(STORE_KEY, &registry.to_json()).unwrap();
+        let loaded = Registry::load(&store);
+        assert!(loaded.accepts(&issued.token));
+        assert!(!loaded.accepts("short"));
+        let mut loaded = loaded;
+        let token = loaded.revoke(&issued.id).unwrap();
+        assert_eq!(token, issued.token);
+        assert!(!loaded.accepts(&issued.token));
+        assert!(loaded.views().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_same_key_enrolls_once_and_a_revoked_key_cannot_come_back() {
+        let point = sample_p256_point();
+        let mut registry = Registry::default();
+        let first = registry.enroll("Pixel", &point).unwrap();
+        let again = registry.enroll("Pixel", &point).unwrap();
+        assert_eq!(first.token, again.token);
+        assert_eq!(registry.views().unwrap().len(), 1);
+        assert!(registry.views().unwrap()[0].has_key);
+        registry.revoke(&first.id).unwrap();
+        assert!(registry.enroll("Pixel", &point).is_err());
+        assert!(normalize_key("not-a-key").is_none());
+    }
+
+    #[test]
+    fn a_code_can_take_its_key_and_a_second_phone_cannot_reuse_it() {
+        let point = sample_p256_point();
+        let mut registry = Registry::default();
+        let issued = registry.issue("Phone").unwrap();
+        let bound = registry.attach_key(&issued.token, &point).unwrap();
+        assert_eq!(bound.token, issued.token);
+        let other = registry.issue("Other").unwrap();
+        assert!(registry.attach_key(&other.token, &point).is_err());
+    }
+
+    #[test]
+    fn eight_live_phones_is_the_limit_and_a_broken_list_is_not_overwritten() {
+        let mut registry = Registry::default();
+        for _ in 0..8 {
+            registry.issue("Phone").unwrap();
+        }
+        assert!(registry.issue("Phone").is_err());
+        let broken = Registry { devices: Vec::new(), broken: true };
+        assert!(!broken.accepts("anything-0123456789abcdef"));
+        let store = MemStore::default();
+        store.set(STORE_KEY, "nope").unwrap();
+        let loaded = Registry::load(&store);
+        assert!(loaded.is_broken());
+        assert!(loaded.views().is_err());
+    }
+}

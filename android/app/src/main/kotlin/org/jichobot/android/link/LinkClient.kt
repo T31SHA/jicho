@@ -27,6 +27,8 @@ enum class LostReason {
 interface LinkListener {
     fun onState(state: LinkState) {}
     fun onWelcome(desktopName: String, os: String) {}
+    /** The desktop issued this phone its own pairing code. The shared code is no longer what this phone should send. */
+    fun onDeviceCredential(token: String) {}
     /** The optional features this computer offers right now (after the welcome). */
     fun onCaps(caps: Set<String>) {}
     fun onSessions(sessions: List<SessionInfo>) {}
@@ -127,6 +129,8 @@ class LinkClient(
     private val connectTimeoutMs: Int = DiscoveryPolicy.SAVED_CONNECT_TIMEOUT_MS,
     /** How long a liveness check ([checkNow]) waits for any answer before it gives the connection up. */
     private val pongWaitMs: Long = 8_000,
+    /** This phone's P-256 public point. Null keeps the hello exactly as it was. */
+    private val deviceKey: String? = null,
 ) : DesktopLink {
     override val approvals = ApprovalBook(clockMs)
 
@@ -276,7 +280,7 @@ class LinkClient(
                 runCatching { s.keepAlive = true }
                 lastInboundMs = clockMs()
                 out = s.getOutputStream()
-                send(ClientMsg.Hello(Protocol.VERSION, pairing.token, deviceName, caps))
+                send(ClientMsg.Hello(Protocol.VERSION, pairing.token, deviceName, caps, deviceKey))
                 val pinger = startPinger()
                 try {
                     read(BufferedInputStream(s.getInputStream())) { connectedOnce = true }
@@ -347,6 +351,8 @@ class LinkClient(
                     relayOffered = Protocol.CAP_RELAY in msg.caps
                     listener.onState(LinkState.CONNECTED)
                     listener.onWelcome(msg.desktopName, msg.os)
+                    val own = msg.deviceToken
+                    if (own != null && own != pairing.token) listener.onDeviceCredential(own)
                     listener.onCaps(msg.caps)
                     // Told what it may use right away, so the Chat screen has its list when it opens.
                     if (Protocol.CAP_CHAT in msg.caps && Protocol.CAP_CHAT in caps) queue(ClientMsg.ChatModels)

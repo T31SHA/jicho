@@ -39,6 +39,7 @@ import org.jichobot.android.link.DiscoveryPolicy
 import org.jichobot.android.link.DiscoveryState
 import org.jichobot.android.link.PinnedProbe
 import org.jichobot.android.link.DemoLink
+import org.jichobot.android.link.DeviceKey
 import org.jichobot.android.link.Connector
 import org.jichobot.android.link.DesktopLink
 import org.jichobot.android.link.PinnedTls
@@ -101,6 +102,8 @@ class AppModel(private val context: Context) : LinkListener {
     var discovery by mutableStateOf(DiscoveryState.IDLE); private set
     /** The pairing the running link uses (with the address in force); the token stays in memory only as long as the link does. */
     @Volatile private var currentPairing: PairingPayload? = null
+    /** This phone's P-256 public point, once the keystore has it. Null if the keystore cannot make one. */
+    @Volatile private var devicePublic: String? = null
     private val probeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "jichobot-probe").apply { isDaemon = true } }
     /** Which way the link reaches the computer now (null until connected), and why the relay failed, if it did. */
     var route by mutableStateOf<org.jichobot.android.link.Route?>(null); private set
@@ -556,7 +559,7 @@ class AppModel(private val context: Context) : LinkListener {
             route = null
             lan
         }
-        return LinkClient(p, Build.MODEL ?: "Android", this, connector = connector)
+        return LinkClient(p, Build.MODEL ?: "Android", this, connector = connector, deviceKey = devicePoint())
     }
 
     private fun restartLink(p: PairingPayload) {
@@ -780,6 +783,30 @@ class AppModel(private val context: Context) : LinkListener {
 
     override fun onWelcome(desktopName: String, os: String) {
         main.post { if (mode != Mode.DEMO && desktopName.isNotBlank()) this.desktopName = desktopName }
+    }
+
+    override fun onDeviceCredential(token: String) {
+        main.post {
+            val current = currentPairing ?: return@post
+            if (mode == Mode.DEMO || current.token == token || !org.jichobot.android.link.isDeviceToken(token)) return@post
+            val next = current.copy(token = token)
+            store.savePairing(next)
+            currentPairing = next
+            restartLink(next)
+        }
+    }
+
+    /** Loads or creates the phone's key. A keystore failure leaves the hello without a key, which older desktops already accept. */
+    private fun devicePoint(): String? {
+        devicePublic?.let { return it }
+        val point = runCatching {
+            store.loadDeviceKey()?.second ?: DeviceKey.generate().let { made ->
+                store.saveDeviceKey(made.pkcs8, made.publicPoint)
+                made.publicPoint
+            }
+        }.getOrNull()
+        if (point != null) devicePublic = point
+        return point
     }
 
     override fun onCaps(caps: Set<String>) {

@@ -135,7 +135,14 @@ data class AskedQuestion(val question: String, val options: List<AskedOption>, v
 data class QuestionRequest(val pillId: String, val fingerprint: String, val questions: List<AskedQuestion>, val createdAtMs: Long)
 
 sealed interface ServerMsg {
-    data class Welcome(val version: Int, val desktopName: String, val os: String, val caps: Set<String> = emptySet()) : ServerMsg
+    data class Welcome(
+        val version: Int,
+        val desktopName: String,
+        val os: String,
+        val caps: Set<String> = emptySet(),
+        /** This phone's own pairing code, when the desktop issued one. Null on an older desktop. */
+        val deviceToken: String? = null,
+    ) : ServerMsg
     data class Sessions(val sessions: List<SessionInfo>) : ServerMsg
     data class Approval(val request: ApprovalRequest) : ServerMsg
     data class ApprovalResolved(val fingerprint: String) : ServerMsg
@@ -167,7 +174,14 @@ sealed interface ServerMsg {
 }
 
 sealed interface ClientMsg {
-    data class Hello(val version: Int, val token: String, val deviceName: String, val caps: List<String> = emptyList()) : ClientMsg
+    data class Hello(
+        val version: Int,
+        val token: String,
+        val deviceName: String,
+        val caps: List<String> = emptyList(),
+        /** Uncompressed P-256 public point, base64url. Absent on a hello that has no key. */
+        val deviceKey: String? = null,
+    ) : ClientMsg
     /** Only allow and deny exist from the phone: no "always". */
     data class Decision(val fingerprint: String, val allow: Boolean) : ClientMsg
     data object Ping : ClientMsg
@@ -183,6 +197,10 @@ sealed interface ClientMsg {
     data object ChatReset : ClientMsg
 }
 
+/** A pairing code: the shared one, or one phone's own. */
+fun isDeviceToken(s: String): Boolean =
+    s.length in 16..128 && s.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+
 object Wire {
     fun encode(m: ClientMsg): String {
         val o = JSONObject()
@@ -191,6 +209,7 @@ object Wire {
                 o.put("type", "hello").put("v", m.version).put("token", m.token).put("device", m.deviceName)
                 // Only when there is something to say: an app with no optional features sends the v1 hello unchanged.
                 if (m.caps.isNotEmpty()) o.put("caps", JSONArray(m.caps))
+                if (!m.deviceKey.isNullOrEmpty()) o.put("deviceKey", m.deviceKey)
             }
             is ClientMsg.Decision -> o.put("type", "decision").put("fingerprint", m.fingerprint)
                 .put("decision", if (m.allow) "allow" else "deny")
@@ -213,7 +232,13 @@ object Wire {
         return try {
             val o = JSONObject(line)
             when (o.getString("type")) {
-                "welcome" -> ServerMsg.Welcome(o.getInt("v"), o.optString("desktop", ""), o.optString("os", ""), strings(o.optJSONArray("caps")))
+                "welcome" -> ServerMsg.Welcome(
+                    o.getInt("v"),
+                    o.optString("desktop", ""),
+                    o.optString("os", ""),
+                    strings(o.optJSONArray("caps")),
+                    o.optString("deviceToken", "").takeIf(::isDeviceToken),
+                )
                 "sessions" -> ServerMsg.Sessions(o.getJSONArray("sessions").objects().map(::session))
                 "approval" -> ServerMsg.Approval(
                     ApprovalRequest(

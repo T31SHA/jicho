@@ -4,8 +4,10 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.jichobot.android.link.DeviceKey
 import org.jichobot.android.link.PairingPayload
 import org.jichobot.android.link.PairingCodec
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -35,27 +37,94 @@ class SecureStore(context: Context) {
 
     fun savePairing(p: PairingPayload) {
         // K and the relay's access key are inside the same Keystore-encrypted blob as the token: never in clear on the disk.
-        val plain = PairingCodec.encode(p)
-        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(PREF, Base64.encodeToString(c.iv + ct, Base64.NO_WRAP)).apply()
+        val key = loadDeviceKey()
+        write(PairingCodec.encode(p), key?.first, key?.second)
     }
 
     fun loadPairing(): PairingPayload? {
-        val blob = prefs.getString(PREF, null) ?: return null
-        return try {
-            val raw = Base64.decode(blob, Base64.NO_WRAP)
-            val c = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, IV_BYTES))
-            }
-            PairingCodec.decode(String(c.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)) ?: error("unreadable pairing")
-        } catch (_: Exception) {
-            clearPairing() // unreadable (key lost, corrupted): start clean instead of crashing
+        val text = currentPairingText()
+        if (text == null) {
+            // A blob that will not decrypt is unusable. A blob that only holds the phone key is not a pairing.
+            if (prefs.getString(PREF, null) != null && readPlain() == null) clearAll()
+            return null
+        }
+        return PairingCodec.decode(text) ?: run {
+            clearAll() // unreadable (key lost, corrupted): start clean instead of crashing
             null
         }
     }
 
-    fun clearPairing() = prefs.edit().remove(PREF).apply()
+    /** Drops the pairing. The phone's own key stays, so the same phone is recognized when it pairs again. */
+    fun clearPairing() {
+        val key = loadDeviceKey()
+        if (key == null) clearAll() else write(null, key.first, key.second)
+    }
+
+    /** The phone's P-256 private key and its public point, in the same encrypted blob as the pairing. */
+    fun saveDeviceKey(pkcs8: ByteArray, point: String) {
+        if (DeviceKey.decodePoint(point) == null || pkcs8.isEmpty()) return
+        write(currentPairingText(), pkcs8, point)
+    }
+
+    fun loadDeviceKey(): Pair<ByteArray, String>? {
+        val plain = readPlain() ?: return null
+        if (plain.startsWith("jichobot://")) return null
+        return try {
+            val o = JSONObject(plain)
+            val pkcs8 = Base64.decode(o.optString("pkcs8", ""), Base64.NO_WRAP)
+            val point = o.optString("point", "")
+            if (pkcs8.isEmpty() || DeviceKey.decodePoint(point) == null) null else pkcs8 to point
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** One write for the whole blob, so the pairing and the phone key cannot end up in a second preference. */
+    private fun write(pairing: String?, pkcs8: ByteArray?, point: String?) {
+        val o = JSONObject()
+        o.put("v", 2)
+        if (!pairing.isNullOrEmpty()) o.put("pairing", pairing)
+        if (pkcs8 != null && pkcs8.isNotEmpty()) o.put("pkcs8", Base64.encodeToString(pkcs8, Base64.NO_WRAP))
+        if (!point.isNullOrEmpty()) o.put("point", point)
+        prefs.edit().putString(PREF, encrypt(o.toString())).apply()
+    }
+
+    private fun currentPairingText(): String? {
+        val plain = readPlain() ?: return null
+        if (plain.startsWith("jichobot://")) return plain
+        return try {
+            JSONObject(plain).optString("pairing", "").ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readPlain(): String? {
+        val blob = prefs.getString(PREF, null) ?: return null
+        return try {
+            decrypt(blob)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun clearAll() {
+        prefs.edit().remove(PREF).apply()
+    }
+
+    private fun encrypt(plain: String): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(c.iv + ct, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(blob: String): String {
+        val raw = Base64.decode(blob, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, IV_BYTES))
+        }
+        return String(c.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
+    }
 
     private companion object {
         const val ALIAS = "jichobot_pairing_key"

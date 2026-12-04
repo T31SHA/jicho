@@ -1835,6 +1835,7 @@ fn every_secret_the_phone_link_stores_is_in_the_keystores_key_list() {
         pairing::CERT_KEY,
         pairing::PRIVATE_KEY,
         pairing::TOKEN_KEY,
+        super::devices::STORE_KEY,
         super::relay_client::ROOM_KEY,
         super::relay_client::PAIRING_KEY,
         super::relay_client::ACCESS_KEY,
@@ -1844,7 +1845,52 @@ fn every_secret_the_phone_link_stores_is_in_the_keystores_key_list() {
     // And nothing in the list is a stray: each one is used by the phone link, or by WhatsApp
     // (checked in whatsapp/mod.rs).
     let whatsapp = crate::secrets::INTERNAL_KEYS.iter().filter(|k| k.starts_with("whatsapp-")).count();
-    assert_eq!(crate::secrets::INTERNAL_KEYS.len() - whatsapp, 6);
+    assert_eq!(crate::secrets::INTERNAL_KEYS.len() - whatsapp, 7);
+}
+
+#[test]
+fn a_phone_key_gets_its_own_code_and_keeps_it_when_the_shared_code_changes() {
+    block_on(async {
+        let rig = Rig::start().await;
+        let point = super::devices::sample_p256_point();
+        let mut phone = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        phone.send(json!({ "type": "hello", "v": 1, "token": TOKEN, "device": "Pixel", "deviceKey": point })).await;
+        let welcome = phone.recv().await.unwrap();
+        assert_eq!(welcome["type"], "welcome");
+        let device_token = welcome["deviceToken"].as_str().unwrap().to_string();
+        let device_id = welcome["deviceId"].as_str().unwrap().to_string();
+        assert!(rig.shared.devices.lock().unwrap().accepts(&device_token));
+
+        *rig.shared.token.lock().unwrap() = "rotated-token-0123456789ab".into();
+        let mut again = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        again.send(json!({ "type": "hello", "v": 1, "token": device_token, "device": "Pixel", "deviceKey": point })).await;
+        let second = again.recv().await.unwrap();
+        assert_eq!(second["type"], "welcome");
+        assert_eq!(second["deviceToken"].as_str().unwrap(), device_token);
+
+        let mut shared = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        shared.send(json!({ "type": "hello", "v": 1, "token": TOKEN, "device": "Pixel" })).await;
+        assert_eq!(shared.recv().await.unwrap()["code"], "auth");
+
+        let token = rig.shared.devices.lock().unwrap().revoke(&device_id).unwrap();
+        rig.shared.hub.kick_token(&token, "auth", "this phone was revoked");
+        let mut revoked = false;
+        for _ in 0..6 {
+            match again.recv().await {
+                Some(message) if message["code"] == "auth" => {
+                    revoked = true;
+                    break;
+                }
+                None => break,
+                _ => {}
+            }
+        }
+        assert!(revoked, "the revoked phone was not told");
+
+        let mut closed = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        closed.send(json!({ "type": "hello", "v": 1, "token": device_token })).await;
+        assert_eq!(closed.recv().await.unwrap()["code"], "auth");
+    });
 }
 
 #[test]

@@ -110,11 +110,37 @@ pub struct Shared {
     pub chat: Option<Arc<ChatLink>>,
     pub features: Arc<dyn Features>,
     admission: Arc<Admission>,
+    /// Phones that have their own code. Empty until the link loads the keystore.
+    pub devices: Arc<Mutex<super::devices::Registry>>,
+    /// Writes that list after a hello enrolls a key. None in tests.
+    persist_devices: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Shared {
     pub fn with_features(hub: Arc<Hub>, token: String, name: String, chat: Option<Arc<ChatLink>>, features: Arc<dyn Features>) -> Arc<Shared> {
-        Arc::new(Shared { hub, token: Mutex::new(token), name, clock: now_ms, chat, features, admission: Admission::new() })
+        Arc::new(Shared {
+            hub,
+            token: Mutex::new(token),
+            name,
+            clock: now_ms,
+            chat,
+            features,
+            admission: Admission::new(),
+            devices: Arc::new(Mutex::new(super::devices::Registry::default())),
+            persist_devices: Mutex::new(None),
+        })
+    }
+
+    pub(super) fn set_device_persist(&self, save: Arc<dyn Fn() + Send + Sync>) {
+        *self.persist_devices.lock().unwrap() = Some(save);
+    }
+
+    /// The caller must not be holding `devices`.
+    pub(super) fn save_devices(&self) {
+        let save = self.persist_devices.lock().unwrap().clone();
+        if let Some(save) = save {
+            save();
+        }
     }
 }
 
@@ -263,7 +289,11 @@ where
     }
     let sent_token = hello["token"].as_str().unwrap_or("").to_string();
     let expected = shared.token.lock().unwrap().clone();
-    let good = hello["v"].as_u64() == Some(PROTOCOL) && constant_eq(sent_token.as_bytes(), expected.as_bytes());
+    let version_ok = hello["v"].as_u64() == Some(PROTOCOL);
+    // The shared code, or one phone's own code. Both are compared; a miss is not a reason to stop early.
+    let legacy = version_ok && constant_eq(sent_token.as_bytes(), expected.as_bytes());
+    let own_code = version_ok && shared.devices.lock().unwrap().accepts(&sent_token);
+    let good = legacy || own_code;
     if !good {
         tokio::time::sleep(AUTH_PENALTY).await;
         let _ = tx.send(Out::Close { code: "auth", message: "bad token or version" }).await;
@@ -320,8 +350,23 @@ where
     if !offered.is_empty() {
         welcome["caps"] = json!(offered);
     }
+    // Optional. An older phone does not send it, and an older phone ignores the two fields we add.
+    // The shared code may enroll a key. A phone's own code may only attach a key to itself.
+    if let Some(key) = hello["deviceKey"].as_str().filter(|k| !k.is_empty()) {
+        let name = hello["device"].as_str().unwrap_or("");
+        let enrolled = {
+            let mut registry = shared.devices.lock().unwrap();
+            if legacy { registry.enroll(name, key) } else { registry.attach_key(&sent_token, key) }
+        };
+        if let Ok(device) = enrolled {
+            welcome["deviceId"] = json!(device.id);
+            welcome["deviceToken"] = json!(device.token);
+            shared.save_devices();
+        }
+    }
     let _ = say(welcome).await;
     let (id, evicted) = shared.hub.subscribe_with(tx.clone(), (shared.clock)(), crate::phone_link::hub::Caps { details, answers, prefs, diffs, usage, recap, relay, services });
+    shared.hub.tag_token(id, &sent_token);
 
     // 2. the conversation
     loop {

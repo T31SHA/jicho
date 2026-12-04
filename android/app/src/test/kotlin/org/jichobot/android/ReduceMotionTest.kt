@@ -46,12 +46,13 @@ class ReduceMotionTest {
     }
 
     @Test fun anIdleBouncingKitoStopsWhenMotionIsReduced() {
+        // Searching scans for as long as it lasts. Approval does not bounce (the same as the desktop engine).
         val clock = Clock()
-        val moving = engine(clock, BotState.APPROVAL) // bounces for as long as he waits
+        val moving = engine(clock, BotState.SEARCHING)
         moving.run(clock, 3_000)
         assertTrue("without reduce motion he keeps moving", moving.busy)
 
-        val still = engine(clock, BotState.APPROVAL).apply { reduceMotion = true }
+        val still = engine(clock, BotState.SEARCHING).apply { reduceMotion = true }
         still.run(clock, 3_000)
         assertFalse("with it, nothing idles once the state has played", still.busy)
         assertEquals(0.0, still.oy, 1e-3)

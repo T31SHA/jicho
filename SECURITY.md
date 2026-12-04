@@ -35,7 +35,7 @@ iPhone decisions used to be a hash of the pill, session, tool, command, and inpu
 
 This is not yet a signature from a key in the phone's secure hardware. A person who can write to the user's private iCloud database can still submit a decision for the request that is pending. The nonce stops that decision from applying to the next identical command.
 
-One pairing token is still shared by every phone on Windows and Linux. Rotating it locks them all out. Per-device keys are not in this tree yet.
+Windows and Linux can give each phone its own pairing code. Revoking that code closes a connection that used it and rejects the code on the next hello. Pair again still replaces only the shared code, so a phone that has its own code stays, and a phone that only has the shared code is not logged out by someone else's revoke. The Android app generates a P-256 key, sends the public point with hello, and stores the device code the desktop returns in place of the shared code. The private key sits with the pairing, encrypted by the Android Keystore. It is not a hardware-backed signing key, and it does not sign decisions. A phone that does not send a key can still be given its own code from Settings. The shared code still works.
 
 "Local network" is still any private, loopback, or link-local address, which includes café and hotel Wi-Fi. The token and the pinned certificate are what stop a stranger there. A tighter "this SSID only" switch is not in this tree yet.
 

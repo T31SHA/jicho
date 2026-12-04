@@ -81,6 +81,13 @@ export interface PhoneLinkPairing {
   relay: string | null;
 }
 
+/** A phone that has its own pairing code. The code itself is not in this. */
+export interface PhoneLinkDevice {
+  id: string;
+  name: string;
+  hasKey: boolean;
+}
+
 /** One session as the phone sees it; Rust stamps `updatedAt`. */
 export interface PhoneLinkSession {
   pillId: string;
@@ -353,6 +360,12 @@ export const Bridge = {
   phoneLinkPairing: () => callOrThrow<PhoneLinkPairing>("phone_link_pairing"),
   /** A new code: the phone that had the old one is disconnected. */
   phoneLinkNewPairing: () => callOrThrow<PhoneLinkPairing>("phone_link_new_pairing"),
+  /** Phones with their own code. The code stays on the computer. */
+  phoneLinkDevices: () => callOrThrow<PhoneLinkDevice[]>("phone_link_devices"),
+  /** A pairing link for one phone. Pair again does not replace it. */
+  phoneLinkIssueDevice: (name: string) => callOrThrow<PhoneLinkPairing>("phone_link_issue_device", { name }),
+  /** Removes one phone. A phone on the shared code stays connected. */
+  phoneLinkRevokeDevice: (id: string) => callOrThrow<boolean>("phone_link_revoke_device", { id }),
   phoneDetailsStatus: () => call<PhoneDetailsStatus>("phone_details_status"),
   /** Off by default; only from the switch in Settings. Phones are reconnected so they learn about it. */
   phoneDetailsSetEnabled: (enabled: boolean) => callOrThrow<PhoneDetailsStatus>("phone_details_set_enabled", { enabled }),

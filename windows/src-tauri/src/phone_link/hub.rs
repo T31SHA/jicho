@@ -513,6 +513,8 @@ struct Sub {
     relay: bool,
     /// The services this phone may see (the user's ticks when it connected); empty: none.
     services: Vec<String>,
+    /// The code this connection authenticated with. Empty until tagged. Used to revoke one phone.
+    token: String,
     /// When this phone asked for a diff lately (ms), to keep it from flooding the island.
     diff_asks: Vec<u64>,
 }
@@ -687,8 +689,44 @@ impl Hub {
             }
         }
         let evicted = Arc::new(AtomicBool::new(false));
-        inner.subs.push(Sub { id, tx, evicted: evicted.clone(), details, answers, prefs, diffs, usage, recap, relay, services, diff_asks: Vec::new() });
+        inner.subs.push(Sub {
+            id,
+            tx,
+            evicted: evicted.clone(),
+            details,
+            answers,
+            prefs,
+            diffs,
+            usage,
+            recap,
+            relay,
+            services,
+            token: String::new(),
+            diff_asks: Vec::new(),
+        });
         (id, evicted)
+    }
+
+    /// Remember which code this connection used, so revoke can close that phone and no other.
+    pub fn tag_token(&self, id: u64, token: &str) {
+        if let Some(sub) = self.inner.lock().unwrap().subs.iter_mut().find(|s| s.id == id) {
+            sub.token = token.to_string();
+        }
+    }
+
+    /// Close every connection that authenticated with this code.
+    pub fn kick_token(&self, token: &str, code: &'static str, message: &'static str) {
+        if token.is_empty() {
+            return;
+        }
+        let mut inner = self.inner.lock().unwrap();
+        let subs = std::mem::take(&mut inner.subs);
+        let (kick, keep): (Vec<_>, Vec<_>) = subs.into_iter().partition(|s| !s.token.is_empty() && constant_eq(s.token.as_bytes(), token.as_bytes()));
+        inner.subs = keep;
+        drop(inner);
+        for sub in kick {
+            let _ = sub.tx.try_send(Out::Close { code, message });
+        }
     }
 
     pub fn unsubscribe(&self, id: u64) {

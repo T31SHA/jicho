@@ -8,7 +8,9 @@ import CloudKit
 // When the user turned it on (Settings → General → iPhone, off by default),
 // this Mac checks every 15 s, takes each instruction once (the record is
 // deleted on read), and continues that same Claude Code conversation in the
-// background: `claude -p <text> --resume <session id>`, in the session's own
+// background: `claude --permission-mode default -p <text> --resume <session id>`,
+// in the session's own folder. A text that starts with `-` is refused
+// (InstructionArguments). The prompt is not passed through a shell.
 // folder. The folder and the session come from what this Mac saw in the
 // hooks, never from the iPhone. Hooks keep working, so the notch, the iPhone
 // and the permission requests (approved by hand, with Face ID on the phone)
@@ -136,15 +138,19 @@ final class InstructionRunner {
             log("can't find the claude command (looked in ~/.claude/local, Homebrew, /usr/local/bin, ~/.npm-global/bin)")
             return
         }
-        run(claude: claude, text: text, sessionId: session.sessionId, cwd: session.cwd, pillId: pillId)
+        guard let arguments = InstructionArguments.claudeArguments(text: text, sessionId: session.sessionId) else {
+            log("ignored: the instruction must not start with '-'")
+            return
+        }
+        run(claude: claude, arguments: arguments, sessionId: session.sessionId, cwd: session.cwd, pillId: pillId)
     }
 
     // MARK: Running
 
-    private func run(claude: String, text: String, sessionId: String, cwd: String, pillId: String) {
+    private func run(claude: String, arguments: [String], sessionId: String, cwd: String, pillId: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: claude)
-        process.arguments = ["-p", text, "--resume", sessionId]
+        process.arguments = arguments
         process.currentDirectoryURL = URL(fileURLWithPath: cwd)
         var env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path

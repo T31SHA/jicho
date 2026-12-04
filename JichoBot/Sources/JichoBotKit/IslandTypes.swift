@@ -62,6 +62,8 @@ struct ApprovalInfo: Sendable {
     var queueCount: Int = 1
     /// Project of the session that asks (several sessions can share one pill).
     var projectName: String = ""
+    /// Random per request. Mixed into the phone fingerprint so a repeated command is a new request.
+    var nonce: String = ""
 }
 
 // MARK: - Pill badge (shown on pill edge when non-focused task has an alert)

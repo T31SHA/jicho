@@ -18,6 +18,8 @@ struct QueuedApproval: Equatable, Sendable {
     let command: String
     /// tool_input serialized with sortedKeys, "" if absent. Used to match PostToolUse.
     let inputKey: String
+    /// One-time nonce for the phone fingerprint. Empty only for tests that do not publish.
+    var nonce: String = ""
     /// Host app / bundle id of the session, so the card's pill keeps showing where it runs.
     var hostApp: String? = nil
     var bundleId: String = ""

@@ -2,6 +2,7 @@
 
 mod agent_hooks;
 mod agents;
+mod audit;
 mod agy_approvals;
 mod agy_rules;
 mod chat;
@@ -518,6 +519,7 @@ async fn codex_plan_usage() -> Option<serde_json::Value> {
 
 #[tauri::command]
 fn approval_decision(app: AppHandle, request_id: String, decision: String) {
+    audit::record("island", &request_id, &decision);
     recap::record_decision(&app, &request_id, &decision);
     pipe::answer(&app, &request_id, &decision);
 }

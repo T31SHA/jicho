@@ -76,6 +76,7 @@ impl Host for TauriHost {
     fn decide(&self, request_id: &str, allow: bool) {
         let word = if allow { "allow" } else { "deny" };
         log::line(format!("phone link: decision id={request_id} {word}"));
+        crate::audit::record("phone", request_id, word);
         recap::record_decision(&self.app, request_id, word);
         pipe::answer(&self.app, request_id, word);
         // The card on the island closes; it was answered elsewhere.

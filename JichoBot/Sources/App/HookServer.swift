@@ -111,7 +111,8 @@ final class HookServer: @unchecked Sendable {
                                               command: head.command, inputKey: head.inputKey,
                                               pillId: head.displayPill, id: head.id,
                                               queueCount: approvals.count,
-                                              projectName: head.projectName)
+                                              projectName: head.projectName,
+                                              nonce: head.nonce)
         state.isPinned = true
         // Approval always forces the island open — the user must be able to respond.
         // Save the focus once, so it comes back when the last request is gone.
@@ -371,7 +372,8 @@ final class HookServer: @unchecked Sendable {
                                                   command: head.command, inputKey: head.inputKey,
                                                   pillId: head.displayPill, id: head.id,
                                                   queueCount: approvals.count,
-                                                  projectName: head.projectName)
+                                                  projectName: head.projectName,
+                                                  nonce: head.nonce)
             state.isPinned = true
             withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { state.focusId = head.displayPill }
             expandIfNeeded(to: .approval)
@@ -557,6 +559,14 @@ final class HookServer: @unchecked Sendable {
                 raw.append(buf[i])
             }
             if raw.count > Self.maxPayload { break }
+        }
+
+        // A body over the cap is not delivered. `{"ok":true}` would tell the
+        // hook the event arrived. A cut-off permission hook is told to ask.
+        if raw.count > Self.maxPayload {
+            sendLine(fd: fd, text: HookIngress.oversizeReply(raw: raw))
+            close(fd)
+            return
         }
 
         guard !raw.isEmpty,
@@ -1146,7 +1156,7 @@ final class HookServer: @unchecked Sendable {
         // it waits (SessionBoard), so the request shows under its own title.
         var entry = QueuedApproval(id: UUID(), fd: fd, sessionId: sessionId, pillId: pillId,
                                    projectName: projectName, cwd: cwd, tool: tool,
-                                   command: command, inputKey: inputKey,
+                                   command: command, inputKey: inputKey, nonce: ApprovalNonce.make(),
                                    hostApp: terminalHost?.bundleId, bundleId: bundleId)
         if approvals.count < ApprovalQueue.maxPending {
             entry.shownPill = popOutIfShared(pill: pillId, session: Self.boardKey(sessionId, pill: pillId, cwd: cwd),
@@ -1241,7 +1251,7 @@ final class HookServer: @unchecked Sendable {
 
         let entry = QueuedApproval(id: UUID(), fd: fd, sessionId: sessionId, pillId: pillId,
                                    projectName: projectName, cwd: cwd, tool: tool,
-                                   command: command, inputKey: inputKey)
+                                   command: command, inputKey: inputKey, nonce: ApprovalNonce.make())
         guard approvals.enqueue(entry) == .accepted else {
             nbLog("Antigravity command: \(ApprovalQueue.maxPending) already waiting, asked in Antigravity")
             Task.detached { [weak self] in
@@ -2352,10 +2362,10 @@ final class HookServer: @unchecked Sendable {
 
     // MARK: Shared helpers
 
-    /// /bin/sh "<hookScriptPath>" — quoted for paths containing spaces (Application Support).
+    /// /bin/sh '<hookScriptPath>' — single quotes, so `$` and backticks in the
+    /// path are not expanded. Same rule as sh_quote on Windows and Linux.
     private func hookBase() -> String {
-        let path = Self.hookScriptPath.replacingOccurrences(of: "\"", with: "\\\"")
-        return "/bin/sh \"\(path)\""
+        "/bin/sh \(ShellQuote.posixSingleQuoted(Self.hookScriptPath))"
     }
 
     /// Reads a JSON object from url.

@@ -90,6 +90,9 @@ jobs:
       - name: Test Live Activity relay access key
         run: bash scripts/test-live-activity-auth.sh
 
+      - name: Test instruction argv, hook quoting, oversized hooks, and approval nonces
+        run: bash scripts/test-swift-security.sh
+
       - name: Test What's new
         run: bash scripts/test-whats-new-mac.sh
 

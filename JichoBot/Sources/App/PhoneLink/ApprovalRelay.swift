@@ -12,9 +12,10 @@ import CryptoKit
 //  2. the Mac looks for a `Decision` record every 2 s — only while a request is
 //     pending, so nothing runs at rest;
 //  3. a decision is applied only if its fingerprint matches the request still
-//     pending (same session, tool, command and input). A late decision, or one
-//     meant for another command, is ignored. Only "allow" and "deny" exist: no
-//     "always" from the phone.
+//     pending. The fingerprint includes a one-time nonce, so the same command
+//     later is a different request. A decision older than the request, or one
+//     that arrives after the request has expired (120 s), is ignored. A nonce
+//     is single use. Only "allow" and "deny" exist: no "always" from the phone.
 // The request record is deleted as soon as the approval is resolved, on either side.
 
 @MainActor
@@ -26,15 +27,17 @@ final class ApprovalRelay {
     private var zoneID: CKRecordZone.ID { SessionSnapshot.zoneID }
 
     private var cancellable: AnyCancellable?
-    private var current: (fingerprint: String, since: Date)?
+    private var current: (fingerprint: String, nonce: String, since: Date)?
     private var pollTask: Task<Void, Never>?
     private var changeToken: CKServerChangeToken?
+    /// Nonces already applied. A second decision for the same request is ignored.
+    private var usedNonces: [String] = []
 
-    /// Stable identifier of one pending request.
+    /// Identifier of this exact pending request. Includes its one-time nonce.
     nonisolated static func fingerprint(_ approval: ApprovalInfo) -> String {
-        let raw = [approval.pillId, approval.sessionId, approval.tool, approval.command, approval.inputKey]
-            .joined(separator: "\u{1F}")
-        return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        ApprovalNonce.fingerprint(pillId: approval.pillId, sessionId: approval.sessionId,
+                                  tool: approval.tool, command: approval.command,
+                                  inputKey: approval.inputKey, nonce: approval.nonce)
     }
 
     func start() {
@@ -68,7 +71,12 @@ final class ApprovalRelay {
             Task { _ = try? await database.modifyRecords(saving: [], deleting: [id]) }
         }
         guard let fingerprint, let approval, current?.fingerprint != fingerprint else { return }
-        current = (fingerprint, Date())
+        guard ApprovalNonce.isValid(approval.nonce) else {
+            log("refusing to publish an approval without a one-time nonce")
+            return
+        }
+        let nonce = approval.nonce
+        current = (fingerprint, nonce, Date())
         Task { await publishRequest(approval, fingerprint: fingerprint) }
         pollTask = Task { [weak self] in
             // The Mac dismisses the request after 115 s anyway.
@@ -88,6 +96,7 @@ final class ApprovalRelay {
         let record = CKRecord(recordType: "ApprovalRequest", recordID: requestID(fingerprint))
         record["pillId"] = approval.pillId
         record["fingerprint"] = fingerprint
+        record["nonce"] = approval.nonce
         record["createdAt"] = Date()
         record.encryptedValues["tool"] = approval.tool
         record.encryptedValues["command"] = approval.command
@@ -104,7 +113,11 @@ final class ApprovalRelay {
     /// Returns true once a matching decision was applied.
     private func checkDecisions(for fingerprint: String) async -> Bool {
         guard current?.fingerprint == fingerprint, let since = current?.since else { return true }
-        var found: [(CKRecord.ID, String, String)] = []   // id, fingerprint, decision
+        if Date().timeIntervalSince(since) > ApprovalNonce.lifetime {
+            log("approval expired before a decision arrived")
+            return true
+        }
+        var found: [(CKRecord.ID, String, String, Date)] = []   // id, fingerprint, decision, decidedAt
         do {
             var more = true
             while more {
@@ -113,8 +126,7 @@ final class ApprovalRelay {
                     guard case .success(let mod) = result, mod.record.recordType == "Decision" else { continue }
                     let record = mod.record
                     let decidedAt = record["decidedAt"] as? Date ?? .distantPast
-                    guard decidedAt >= since.addingTimeInterval(-5) else { continue }
-                    found.append((id, record["fingerprint"] as? String ?? "", record["decision"] as? String ?? ""))
+                    found.append((id, record["fingerprint"] as? String ?? "", record["decision"] as? String ?? "", decidedAt))
                 }
                 changeToken = changes.changeToken
                 more = changes.moreComing
@@ -133,21 +145,34 @@ final class ApprovalRelay {
         let ids = found.map(\.0)
         Task { _ = try? await database.modifyRecords(saving: [], deleting: ids) }
 
-        guard let match = found.first(where: { $0.1 == fingerprint }) else {
+        guard let since = current?.since, let nonce = current?.nonce else { return false }
+        let now = Date()
+        guard let match = found.first(where: { record in
+            ApprovalNonce.accepts(decisionFingerprint: record.1, requestFingerprint: fingerprint,
+                                  decidedAt: record.3, requestStarted: since, now: now)
+        }) else {
             log("ignored \(found.count) decision(s) for another request")
             return false
         }
-        apply(match.2, fingerprint: fingerprint)
+        guard !usedNonces.contains(nonce) else {
+            log("decision for \(nonce.prefix(8)) was already used")
+            return true
+        }
+        apply(match.2, fingerprint: fingerprint, nonce: nonce)
         return true
     }
 
-    private func apply(_ decision: String, fingerprint: String) {
+    private func apply(_ decision: String, fingerprint: String, nonce: String) {
         // Check again on the main actor, right before answering the hook.
         guard let pending = AppState.shared.pendingApproval,
-              Self.fingerprint(pending) == fingerprint else {
+              Self.fingerprint(pending) == fingerprint,
+              pending.nonce == nonce,
+              !usedNonces.contains(nonce) else {
             log("decision arrived after the request was resolved, ignored")
             return
         }
+        usedNonces.append(nonce)
+        if usedNonces.count > 64 { usedNonces.removeFirst(usedNonces.count - 64) }
         switch decision {
         case "allow":
             log("allowed from the iPhone: \(pending.tool)")

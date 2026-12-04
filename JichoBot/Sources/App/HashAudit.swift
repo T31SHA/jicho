@@ -25,7 +25,7 @@ enum HashAudit {
     }
 
     static func append(source: String, approvalId: String, decision: String, atMs: Int64, to url: URL) -> Bool {
-        guard source == "island" || source == "phone", decision == "allow" || decision == "deny", valid(approvalId) else { return false }
+        guard let decision = loggedDecision(decision), source == "island" || source == "phone", valid(approvalId) else { return false }
         let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         guard existing.utf8.count < 2_000_000 else { return false }
         let prev: Data

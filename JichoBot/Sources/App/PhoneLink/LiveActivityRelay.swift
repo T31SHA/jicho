@@ -312,6 +312,10 @@ final class LiveActivityRelay {
                       urgent: Bool = false, dismissAfter: Int? = nil, phoneID: String,
                       triedOtherEnv: Bool = false) async -> Bool {
         guard let url = relayURL else { return false }
+        guard let authorization = LiveActivityAuth.authorizationValue(Keychain.load(key: LiveActivityAuth.keychainAccount)) else {
+            log("relay access key missing or invalid (Settings → iPhone, relay/README.md)")
+            return false
+        }
         var state = state
         if state.since == nil { state.since = activitySince }
         var body: [String: Any] = ["token": token, "env": env, "event": event, "urgent": urgent]
@@ -322,6 +326,7 @@ final class LiveActivityRelay {
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         do {
             let (data, response) = try await URLSession.shared.data(for: request)

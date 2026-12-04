@@ -104502,6 +104502,206 @@
           }
         }
       }
+    },
+    "iphone.live-activity.key": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفتاح وصول المُرحّل"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রিলে অ্যাক্সেস কী"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay-Zugangsschlüssel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay access key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de acceso del relay"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clé d'accès du relais"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "रिले एक्सेस कुंजी"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunci akses relay"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレーのアクセスキー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 액세스 키"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chave de acesso do relay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ доступа к ретранслятору"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คีย์เข้าถึงรีเลย์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı erişim anahtarı"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继访问密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中繼存取金鑰"
+          }
+        }
+      }
+    },
+    "iphone.live-activity.key.help": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نفس سر ACCESS_KEY في المُرحّل. يُحفظ في سلسلة المفاتيح على هذا الـ Mac، وليس في الإعدادات."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রিলের ACCESS_KEY সিক্রেটের একই মান। এই Mac-এর কীচেইনে থাকে, সেটিংসে নয়।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derselbe Wert wie das ACCESS_KEY-Geheimnis des Relays. Liegt im Schlüsselbund dieses Mac, nicht in den Einstellungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same value as the relay's ACCESS_KEY secret. Stored in the Keychain on this Mac, never in settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El mismo valor que el secreto ACCESS_KEY del relay. Se guarda en el Llavero de este Mac, nunca en los ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La même valeur que le secret ACCESS_KEY du relais. Conservée dans le Trousseau de ce Mac, jamais dans les réglages."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "रिले के ACCESS_KEY सीक्रेट का वही मान। इस Mac की कीचेन में रहता है, सेटिंग्स में नहीं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nilai yang sama dengan rahasia ACCESS_KEY relay. Disimpan di Keychain Mac ini, bukan di pengaturan."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレーの ACCESS_KEY シークレットと同じ値です。この Mac のキーチェーンに保存され、設定には書かれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이의 ACCESS_KEY 비밀과 같은 값이에요. 이 Mac의 키체인에 저장되고 설정에는 남지 않아요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mesmo valor do segredo ACCESS_KEY do relay. Fica nas Chaves deste Mac, nunca nos ajustes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "То же значение, что и секрет ACCESS_KEY ретранслятора. Хранится в Связке ключей этого Mac, не в настройках."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ค่าเดียวกับความลับ ACCESS_KEY ของรีเลย์ เก็บในพวงกุญแจของ Mac เครื่องนี้ ไม่เก็บในการตั้งค่า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcının ACCESS_KEY sırrıyla aynı değer. Bu Mac'in Anahtar Zinciri'nde durur, ayarlarda durmaz."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与中继的 ACCESS_KEY 机密相同。保存在这台 Mac 的钥匙串中，不会写入设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與中繼的 ACCESS_KEY 密鑰相同。存在這台 Mac 的鑰匙圈，不會寫進設定。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

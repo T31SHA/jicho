@@ -4864,21 +4864,6 @@
       "ko": "릴레이 주소",
       "ja": "リレーのアドレス"
     },
-    "Relay access key": {
-      "zh-Hans": "中继访问密钥",
-      "hi": "रिले एक्सेस की",
-      "es": "Clave de acceso del relé",
-      "ar": "مفتاح وصول المرحّل",
-      "fr": "Clé d'accès du relais",
-      "bn": "রিলের অ্যাক্সেস কী",
-      "pt-BR": "Chave de acesso do relay",
-      "ru": "Ключ доступа к ретранслятору",
-      "id": "Kunci akses relay",
-      "de": "Relay-Zugriffsschlüssel",
-      "tr": "Aktarıcı erişim anahtarı",
-      "ko": "릴레이 액세스 키",
-      "ja": "リレーのアクセスキー"
-    },
     "Paste the access key you set when you deployed the relay. It is kept in the system keystore and never shown again.": {
       "zh-Hans": "粘贴部署中继时设置的访问密钥。它保存在系统密钥库中,之后不会再显示。",
       "hi": "रिले तैनात करते समय आपने जो एक्सेस की सेट की थी उसे चिपकाएँ। यह सिस्टम कीस्टोर में रखी जाती है और दोबारा नहीं दिखाई जाती।",

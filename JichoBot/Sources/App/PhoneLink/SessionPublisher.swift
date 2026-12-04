@@ -170,6 +170,9 @@ struct SessionSnapshot: Equatable {
     let approvalTool: String
     let approvalCommand: String
     let approvalFingerprint: String
+    /// The request id and nonce the iPhone signs. Empty when nothing is waiting.
+    var approvalId: String = ""
+    var approvalNonce: String = ""
     let question: String
     /// The question's choices (QuestionPayload JSON) and its fingerprint, for answering from the iPhone.
     var questionPayload: String = ""
@@ -202,6 +205,8 @@ struct SessionSnapshot: Equatable {
                 approvalTool: hasApproval ? (approval?.tool ?? "") : "",
                 approvalCommand: hasApproval ? (approval?.command ?? "") : "",
                 approvalFingerprint: hasApproval ? (approval.map(ApprovalRelay.fingerprint) ?? "") : "",
+                approvalId: hasApproval ? (approval?.id.uuidString ?? "") : "",
+                approvalNonce: hasApproval ? (approval?.nonce ?? "") : "",
                 question: questionText,
                 questionPayload: payload?.json ?? "",
                 questionFingerprint: payload?.fingerprint ?? "")
@@ -260,6 +265,8 @@ struct SessionSnapshot: Equatable {
         record["needsApproval"] = !approvalCommand.isEmpty || !approvalTool.isEmpty
         // Identifies the exact request; the iPhone sends it back with its decision.
         record["approvalFingerprint"] = approvalFingerprint
+        record["approvalId"] = approvalId
+        record["approvalNonce"] = approvalNonce
         record["needsAnswer"] = !question.isEmpty
         record["questionFingerprint"] = questionFingerprint
         record["updatedAt"] = Date()

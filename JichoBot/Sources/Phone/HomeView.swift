@@ -222,7 +222,8 @@ enum QuickDecision {
         }
         let summary = session.approvalCommand.isEmpty ? "Permission" : session.approvalCommand
         let sent = await link.decide(.allow, fingerprint: session.approvalFingerprint, pillId: session.id,
-                                     summary: String(summary.prefix(200)))
+                                     summary: String(summary.prefix(200)), approvalId: session.approvalId,
+                                     nonce: session.approvalNonce, command: session.approvalCommand)
         if sent { Haptics.success() } else { Haptics.error() }
         return sent
     }
@@ -230,7 +231,8 @@ enum QuickDecision {
     static func deny(_ session: SessionItem, link: PhoneLink) async -> Bool {
         let summary = session.approvalCommand.isEmpty ? "Permission" : session.approvalCommand
         let sent = await link.decide(.deny, fingerprint: session.approvalFingerprint, pillId: session.id,
-                                     summary: String(summary.prefix(200)))
+                                     summary: String(summary.prefix(200)), approvalId: session.approvalId,
+                                     nonce: session.approvalNonce, command: session.approvalCommand)
         if sent { Haptics.impact() } else { Haptics.error() }
         return sent
     }

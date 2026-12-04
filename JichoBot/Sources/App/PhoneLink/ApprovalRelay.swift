@@ -11,11 +11,12 @@ import CryptoKit
 //     turns it into a notification;
 //  2. the Mac looks for a `Decision` record every 2 s — only while a request is
 //     pending, so nothing runs at rest;
-//  3. a decision is applied only if its fingerprint matches the request still
-//     pending. The fingerprint includes a one-time nonce, so the same command
-//     later is a different request. A decision older than the request, or one
-//     that arrives after the request has expired (120 s), is ignored. A nonce
-//     is single use. Only "allow" and "deny" exist: no "always" from the phone.
+//  3. a decision is applied only if it is a P-256 signature over the canonical
+//     request, the digest matches the command on screen, the nonce matches and
+//     has not been used, and the public key is the one pinned on this Mac.
+//     A fingerprint alone is not enough. A key that arrives only in iCloud is
+//     not pinned. A decision older than the request, or one that arrives after
+//     the request has expired (120 s), is ignored. Only "allow" and "deny" exist.
 // The request record is deleted as soon as the approval is resolved, on either side.
 
 @MainActor
@@ -27,7 +28,7 @@ final class ApprovalRelay {
     private var zoneID: CKRecordZone.ID { SessionSnapshot.zoneID }
 
     private var cancellable: AnyCancellable?
-    private var current: (fingerprint: String, nonce: String, since: Date)?
+    private var current: (fingerprint: String, nonce: String, approvalId: String, command: String, since: Date)?
     private var pollTask: Task<Void, Never>?
     private var changeToken: CKServerChangeToken?
     /// Nonces already applied. A second decision for the same request is ignored.
@@ -76,7 +77,7 @@ final class ApprovalRelay {
             return
         }
         let nonce = approval.nonce
-        current = (fingerprint, nonce, Date())
+        current = (fingerprint, nonce, approval.id.uuidString, approval.command, Date())
         Task { await publishRequest(approval, fingerprint: fingerprint) }
         pollTask = Task { [weak self] in
             // The Mac dismisses the request after 115 s anyway.
@@ -117,7 +118,7 @@ final class ApprovalRelay {
             log("approval expired before a decision arrived")
             return true
         }
-        var found: [(CKRecord.ID, String, String, Date)] = []   // id, fingerprint, decision, decidedAt
+        var found: [(id: CKRecord.ID, fingerprint: String, decision: String, decidedAt: Date, offer: SignedDecision.Offer?)] = []
         do {
             var more = true
             while more {
@@ -126,7 +127,7 @@ final class ApprovalRelay {
                     guard case .success(let mod) = result, mod.record.recordType == "Decision" else { continue }
                     let record = mod.record
                     let decidedAt = record["decidedAt"] as? Date ?? .distantPast
-                    found.append((id, record["fingerprint"] as? String ?? "", record["decision"] as? String ?? "", decidedAt))
+                    found.append((id, record["fingerprint"] as? String ?? "", record["decision"] as? String ?? "", decidedAt, Self.offer(from: record)))
                 }
                 changeToken = changes.changeToken
                 more = changes.moreComing
@@ -141,25 +142,52 @@ final class ApprovalRelay {
             return false
         }
         guard !found.isEmpty else { return false }
-        // Decisions are single use.
-        let ids = found.map(\.0)
-        Task { _ = try? await database.modifyRecords(saving: [], deleting: ids) }
-
-        guard let since = current?.since, let nonce = current?.nonce else { return false }
+        guard let since = current?.since, let nonce = current?.nonce,
+              let approvalId = current?.approvalId, let command = current?.command else { return false }
         let now = Date()
         guard let match = found.first(where: { record in
-            ApprovalNonce.accepts(decisionFingerprint: record.1, requestFingerprint: fingerprint,
-                                  decidedAt: record.3, requestStarted: since, now: now)
+            ApprovalNonce.accepts(decisionFingerprint: record.fingerprint, requestFingerprint: fingerprint,
+                                  decidedAt: record.decidedAt, requestStarted: since, now: now)
         }) else {
             log("ignored \(found.count) decision(s) for another request")
             return false
         }
-        guard !usedNonces.contains(nonce) else {
-            log("decision for \(nonce.prefix(8)) was already used")
+        guard let offer = match.offer else {
+            log("unsigned decision ignored")
+            Task { _ = try? await database.modifyRecords(saving: [], deleting: [match.id]) }
+            return false
+        }
+        if offer.publicKey != PinnedPhoneKey.shared.pinned() {
+            PinnedPhoneKey.shared.offer(offer.publicKey)
+        }
+        switch SignedDecision.check(offer, command: command, expectedNonce: nonce, expectedApprovalId: approvalId,
+                                    pinnedKey: PinnedPhoneKey.shared.pinned(), usedNonces: Set(usedNonces)) {
+        case .unpinned:
+            log("decision is waiting for this iPhone key to be pinned")
+            return false
+        case .some(let reason):
+            log("signed decision refused: \(reason.rawValue)")
+            Task { _ = try? await database.modifyRecords(saving: [], deleting: [match.id]) }
+            return false
+        case nil:
+            Task { _ = try? await database.modifyRecords(saving: [], deleting: found.map(\.id)) }
+            apply(match.decision, fingerprint: fingerprint, nonce: nonce)
             return true
         }
-        apply(match.2, fingerprint: fingerprint, nonce: nonce)
-        return true
+    }
+
+    private static func offer(from record: CKRecord) -> SignedDecision.Offer? {
+        guard let signature = Data(base64Encoded: record["signature"] as? String ?? ""),
+              let publicKey = Data(base64Encoded: record["publicKey"] as? String ?? "") else { return nil }
+        return SignedDecision.Offer(
+            approvalId: record["approvalId"] as? String ?? "",
+            decision: record["decision"] as? String ?? "",
+            deviceId: record["deviceId"] as? String ?? "",
+            inputDigest: record["inputDigest"] as? String ?? "",
+            nonce: record["nonce"] as? String ?? "",
+            scope: record["scope"] as? String ?? "once",
+            signature: signature,
+            publicKey: publicKey)
     }
 
     private func apply(_ decision: String, fingerprint: String, nonce: String) {

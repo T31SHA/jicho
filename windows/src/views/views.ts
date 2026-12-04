@@ -6,6 +6,7 @@ import { h, svg, clear, dot } from "./dom";
 import { ICONS } from "./icons";
 import { Ticker } from "./ticker";
 import { State, type AgentTask } from "../core/state";
+import { phaseText, pillsBesideList } from "../island/sessions";
 import { washRGBA, type IslandViewName, type Wash } from "../core/layout";
 import { createMiniBot, pruneMiniBots } from "../kito/minibots";
 import { buildPrompt } from "./chat";
@@ -218,8 +219,9 @@ function buildOverview(actions: ViewActions): ViewHost {
     svg(ICONS.arrowUpRight, 12),
   );
   const left = card(null, leftBody, jump);
+  const sessionsEl = h("div", { class: "session-list" });
   const pills = h("div", { class: "pills" });
-  const right = card(null, pills);
+  const right = card(null, sessionsEl, pills);
   // Opened from a plan pill in the header: stands in for the left card.
   const plan = new PlanCard();
   let planTimer: number | null = null;
@@ -385,6 +387,9 @@ function buildOverview(actions: ViewActions): ViewHost {
           h("span", { class: "name", text: task.name }),
           h("span", { class: "tool", text: t(sessionSubtitle(task.id)) }),
         );
+        if (task.corePhase?.trim()) {
+          who.append(h("span", { class: "phase", text: phaseText(task) }));
+        }
         if (task.steps.length > 1) {
           who.append(h("span", {
             class: "count",
@@ -442,10 +447,26 @@ function buildOverview(actions: ViewActions): ViewHost {
       highlightRow(rows, State.cardSelection, State.cardSelection !== shownSelection);
       shownSelection = State.cardSelection;
 
-      const others = State.otherTasks.slice(0, 4);
-      const pillKey = others.map((t) => `${t.id}:${t.color}:${t.pillBadge ?? ""}`).join("|");
+      const beside = pillsBesideList(State.tasks, State.focusId);
+      const sessions = beside.list;
+      const others = beside.pills;
+      const pillKey = [
+        sessions.map((t) => `${t.id}:${t.name}:${t.state}:${t.corePhase ?? ""}`).join("|"),
+        others.map((t) => `${t.id}:${t.color}:${t.pillBadge ?? ""}`).join("|"),
+      ].join("||");
       if (pillKey !== pillIds) {
         pillIds = pillKey;
+        clear(sessionsEl);
+        if (sessions.length >= 2) {
+          for (const t of sessions) {
+            sessionsEl.append(h(
+              "button",
+              { class: "session-row", type: "button", onclick: () => actions.setFocus(t.id) },
+              h("span", { class: "n", text: t.name }),
+              h("span", { class: "phase", text: phaseText(t) }),
+            ));
+          }
+        }
         clear(pills);
         spotifyPill = null;
         for (const t of others) {

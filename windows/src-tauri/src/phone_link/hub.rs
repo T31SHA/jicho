@@ -635,7 +635,10 @@ impl Hub {
             let tool = clip(&a.tool, 64);
             let truncated = a.command.chars().count() > MAX_COMMAND_CHARS;
             let command = clip(&a.command, MAX_COMMAND_CHARS);
-            let nonce = signing_nonce();
+            let Ok(nonce) = signing_nonce() else {
+                // No usable nonce: the phone is not offered a request it could sign with zeros.
+                return;
+            };
             let opened = inner.engine.request_for(
                 &a.request_id,
                 command.as_bytes(),
@@ -1284,10 +1287,32 @@ fn approval_line(a: &Approval) -> String {
     .to_string()
 }
 
-fn signing_nonce() -> [u8; 16] {
+fn signing_nonce() -> Result<[u8; 16], ()> {
+    #[cfg(test)]
+    if nonce_fails() {
+        return Err(());
+    }
     let mut nonce = [0u8; 16];
-    let _ = SystemRandom::new().fill(&mut nonce);
-    nonce
+    SystemRandom::new().fill(&mut nonce).map_err(|_| ())?;
+    if nonce == [0u8; 16] {
+        return Err(());
+    }
+    Ok(nonce)
+}
+
+#[cfg(test)]
+fn nonce_fails() -> bool {
+    NONCE_FAILS.with(|flag| flag.get())
+}
+
+#[cfg(test)]
+thread_local! {
+    static NONCE_FAILS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn fail_signing_nonce(fail: bool) {
+    NONCE_FAILS.with(|flag| flag.set(fail));
 }
 
 fn resolved_line(fingerprint: &str) -> String {
@@ -1626,6 +1651,21 @@ mod tests {
         assert_eq!(hub.decide_signed(&fp, &remote, device.clone(), 2_000), Outcome::Applied);
         assert_eq!(*rec.0.lock().unwrap(), vec![("r1".to_string(), true)]);
         assert_eq!(hub.decide_signed(&fp, &remote, device, 2_001), Outcome::NoMatch);
+    }
+
+    #[test]
+    fn a_failed_random_source_does_not_publish_a_request() {
+        let (hub, rec) = hub();
+        let (tx, mut rx) = mpsc::channel(8);
+        hub.subscribe(tx, 1_000, false);
+        drain(&mut rx);
+        fail_signing_nonce(true);
+        hub.publish(vec![], Some(approval("r1", "npm test")), 1_000);
+        fail_signing_nonce(false);
+        let lines = drain(&mut rx);
+        assert!(lines.iter().all(|line| line["type"] != "approval" && line["nonce"] != "00000000000000000000000000000000"));
+        assert_eq!(hub.decide(&"ab".repeat(32), "allow", 1_100), Outcome::NoMatch);
+        assert!(rec.0.lock().unwrap().is_empty());
     }
 
     #[test]

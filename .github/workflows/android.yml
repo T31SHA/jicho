@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/setup-node@v7
-        with: { node-version: '22' }
+        with: { node-version: '22', cache: npm, cache-dependency-path: windows/package-lock.json }
+      - name: Windows test dependencies
+        # Outfit parity runs windows/tests/setup.mjs, which imports the typescript package.
+        working-directory: windows
+        run: npm ci
       - uses: gradle/actions/setup-gradle@v5
       - name: English strings are up to date
         run: node scripts/gen-strings.mjs --check

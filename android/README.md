@@ -2,6 +2,8 @@
 
 The Android app pairs with the desktop app over the local network and can display agent activity, approval requests, questions, and widgets. Remote delivery can use the optional relay when one has been deployed and configured.
 
+The home-screen widgets, under the same names as the picker: Kito at a glance, All your agents, Kito, big, One-line status, Approvals waiting, Plan usage, Finished today, and Kito's mood.
+
 ## Build
 
 Open this folder in Android Studio or run the Gradle wrapper with a configured SDK:

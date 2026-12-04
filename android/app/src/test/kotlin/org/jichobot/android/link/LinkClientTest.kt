@@ -1,6 +1,7 @@
 package org.jichobot.android.link
 
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.net.ServerSocket
 import java.net.Socket
@@ -37,8 +38,7 @@ internal class FakeDesktop(tls: Boolean) : AutoCloseable {
     private val fp = "f".repeat(64)
 
     init {
-        val ks = KeyStore.getInstance("PKCS12")
-        javaClass.getResourceAsStream("/test-desktop.p12").use { ks.load(it, "changeit".toCharArray()) }
+        val ks = testDesktopKeyStore()
         certSha256 = MessageDigest.getInstance("SHA-256")
             .digest(ks.getCertificate("desktop").encoded).joinToString("") { "%02x".format(it) }
         server = if (tls) {
@@ -82,6 +82,26 @@ internal class FakeDesktop(tls: Boolean) : AutoCloseable {
     val approvalFingerprint get() = fp
     fun dropConnection() { peer?.close() }
     override fun close() { runCatching { peer?.close() }; runCatching { server.close() } }
+}
+
+/**
+ * A throwaway certificate made on the spot. `android/.gitignore` ignores every `*.p12`, so a file under
+ * `src/test/resources` never reaches CI and `KeyStore.load(null)` would build an empty store.
+ */
+private fun testDesktopKeyStore(): KeyStore {
+    val file = File(System.getProperty("java.io.tmpdir"), "jichobot-test-desktop.p12")
+    synchronized(file) {
+        if (!file.isFile || file.length() == 0L) {
+            val made = ProcessBuilder(
+                "keytool", "-genkeypair", "-alias", "desktop", "-keyalg", "RSA", "-keysize", "2048",
+                "-dname", "CN=Test desktop", "-validity", "3650", "-storetype", "PKCS12",
+                "-keystore", file.absolutePath, "-storepass", "changeit", "-keypass", "changeit",
+            ).redirectErrorStream(true).start()
+            val out = made.inputStream.readBytes().toString(Charsets.UTF_8)
+            check(made.waitFor() == 0) { "could not make the test certificate: $out" }
+        }
+    }
+    return KeyStore.getInstance("PKCS12").apply { file.inputStream().use { load(it, "changeit".toCharArray()) } }
 }
 
 private class Recorder : LinkListener {

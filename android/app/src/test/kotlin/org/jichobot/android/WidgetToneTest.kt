@@ -42,11 +42,11 @@ class WidgetToneTest {
     }
 
     @Test fun theColoursAreOpaqueAndTheOnesOfKito() {
-        assertEquals(0xFFF5A524.toInt(), WidgetTone.ATTENTION.argb)
-        assertEquals(0xFF3B9EFF.toInt(), WidgetTone.WORKING.argb)
-        assertEquals(0xFF34D499.toInt(), WidgetTone.DONE.argb)
+        assertEquals(0xFFFFB13B.toInt(), WidgetTone.ATTENTION.argb)
+        assertEquals(0xFF5FD6FF.toInt(), WidgetTone.WORKING.argb)
+        assertEquals(0xFF4FE0A0.toInt(), WidgetTone.DONE.argb)
         assertEquals(0xFFF4505E.toInt(), WidgetTone.TROUBLE.argb)
-        assertEquals(0xFF94A2B8.toInt(), WidgetTone.MUTED.argb)
+        assertEquals(0xFF7A7F87.toInt(), WidgetTone.MUTED.argb)
         assertEquals(0xFFB8BDC7.toInt(), WidgetTone.IDLE.argb)
     }
 

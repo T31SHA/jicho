@@ -196,7 +196,8 @@ class WidgetPreviewTest {
         assertTrue("blue dots bubble", read(res + "drawable/preview_face_working.xml").let { it.contains("#5FD6FF") && it.contains("#FFFFFF") && it.contains("M85,15") })
         assertTrue("orange bang", read(res + "drawable/preview_face_waiting.xml").let { it.contains("#FFB13B") && it.contains("#FFFFFF") && it.contains("M94,10 L94,18") })
         assertTrue("green check", read(res + "drawable/preview_face_done.xml").let { it.contains("#4FE0A0") && it.contains("""android:strokeColor="#FFFFFF"""") })
-        assertEquals("calm: no badge", 3, Regex("""<path\b""").findAll(read(res + "drawable/preview_face_idle.xml")).count())
+        // The idle face is the shell, the body, the visor and both eyes: nine paths, and no badge.
+        assertEquals("calm: no badge", 9, Regex("""<path\b""").findAll(read(res + "drawable/preview_face_idle.xml")).count())
     }
 
     @Test fun theRingIsANormalTealArcAtSixtyEightPercent() {

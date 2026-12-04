@@ -187,7 +187,8 @@ final class InstructionRunner {
         do {
             try process.run()
             running[sessionId] = process
-            log("running in \(URL(fileURLWithPath: cwd).lastPathComponent) (\(sessionId.prefix(8))): \(text.count) chars")
+            let promptCount = arguments.drop(while: { $0 != "-p" }).dropFirst().first?.count ?? 0
+            log("running in \(URL(fileURLWithPath: cwd).lastPathComponent) (\(sessionId.prefix(8))): \(promptCount) chars")
         } catch {
             log("couldn't start claude: \(error.localizedDescription)")
         }

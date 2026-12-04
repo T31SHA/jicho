@@ -317,7 +317,7 @@ final class ClaudeService {
     }
 
     private let webSearchTools: [[String: Any]] = [
-        ["type": "web_search_20250305", "name": "web_search", "max_uses": 5]
+        ["type": WebSearchTool.toolType, "name": "web_search", "max_uses": 5]
     ]
 
     // MARK: - Chat (multi-turn, natural text + web search)
@@ -616,7 +616,7 @@ final class ClaudeService {
         """
 
         let tools: [[String: Any]] = [
-            ["type": "web_search_20250305", "name": "web_search", "max_uses": 3]
+            ["type": WebSearchTool.toolType, "name": "web_search", "max_uses": 3]
         ]
 
         let body: [String: Any] = [
@@ -695,7 +695,7 @@ final class ClaudeService {
         }
         messages.append(["role": "user", "content": question])
 
-        var search: [String: Any] = ["type": "web_search_20250305", "name": "web_search", "max_uses": 3]
+        var search: [String: Any] = ["type": WebSearchTool.toolType, "name": "web_search", "max_uses": 3]
         var location: [String: Any] = ["type": "approximate", "timezone": TimeZone.current.identifier]
         if let country = Locale.current.region?.identifier, country.count == 2 { location["country"] = country }
         search["user_location"] = location

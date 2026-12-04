@@ -50,6 +50,11 @@ enum MacUpdateTests {
             check("picks v0.10.0 over 0.6.2 and 0.5.1", r?.version == "0.10.0" && r?.tag == "v0.10.0")
             check("its JichoBot.zip", r?.zipURL.lastPathComponent == "JichoBot.zip" && r?.size == 34_000_000)
             check("its page", r?.pageURL.absoluteString == "https://github.com/T31SHA/jicho/releases/tag/v0.10.0")
+            check("a known Mac release keeps its page", MacUpdate.releasePage(r).absoluteString == "https://github.com/T31SHA/jicho/releases/tag/v0.10.0")
+            check("no Mac release opens the list, not /releases/latest",
+                  MacUpdate.releasePage(nil).absoluteString == "https://github.com/T31SHA/jicho/releases")
+            check("a Windows-only list is not a Mac update",
+                  MacUpdate.latest(json([release("windows-v0.1.0", zip: false), release("windows-latest", zip: false)])) == nil)
             check("headline from the bold part", r?.headline == "One-click update")
             check("nothing for drafts and others only", MacUpdate.latest(json([release("v0.9.0", draft: true), release("windows-v1.0")])) == nil)
             check("garbage", MacUpdate.latest(Data("{\"message\":\"rate limited\"}".utf8)) == nil)

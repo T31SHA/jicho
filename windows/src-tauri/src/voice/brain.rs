@@ -78,7 +78,7 @@ fn tools() -> Vec<Value> {
                 "required": ["recipient", "subject", "body"]
             }
         }),
-        json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": 3 }),
+        json!({ "type": crate::claude::WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 3 }),
     ]
 }
 
@@ -222,7 +222,7 @@ mod tests {
     fn every_tool_has_a_schema() {
         for tool in tools() {
             assert!(tool["name"].is_string());
-            assert!(tool.get("input_schema").is_some() || tool["type"] == "web_search_20250305");
+            assert!(tool.get("input_schema").is_some() || tool["type"] == crate::claude::WEB_SEARCH_TOOL);
         }
     }
 }

@@ -102,6 +102,11 @@ fn user_content(first: bool, context: Option<&ChatContext>, query: &str) -> Vec<
     content
 }
 
+/// Basic web search, the same type as `WebSearchTool.toolType` on the Mac.
+/// `web_search_20260209` turns on dynamic filtering and returns 400 on models that
+/// cannot call tools from code unless `allowed_callers` is `["direct"]`.
+pub const WEB_SEARCH_TOOL: &str = "web_search_20250305";
+
 fn request_body(model: &str, system: &str, history: &[Value], user: &Value) -> Value {
     let mut messages = history.to_vec();
     messages.push(user.clone());
@@ -109,7 +114,7 @@ fn request_body(model: &str, system: &str, history: &[Value], user: &Value) -> V
         "model": model,
         "max_tokens": MAX_TOKENS,
         "system": system,
-        "tools": [{ "type": "web_search_20260209", "name": "web_search", "max_uses": 5 }],
+        "tools": [{ "type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 5 }],
         "fallbacks": "default",
         "messages": messages,
     })
@@ -424,6 +429,8 @@ mod tests {
         assert_eq!(body["system"], "sys");
         assert_eq!(body["max_tokens"], MAX_TOKENS);
         assert_eq!(body["tools"][0]["name"], "web_search");
+        assert_eq!(body["tools"][0]["type"], WEB_SEARCH_TOOL);
+        assert_eq!(WEB_SEARCH_TOOL, "web_search_20250305");
         assert_eq!(body["messages"].as_array().unwrap().len(), 3);
         assert_eq!(body["messages"][2], user);
     }

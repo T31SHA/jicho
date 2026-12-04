@@ -9,6 +9,9 @@ enum MacUpdate {
     static let owner = "T31SHA"
     static let repo = "jicho"
     static let releasesURL = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=20")!
+    /// The release list. Not `/releases/latest`: GitHub points that at whichever
+    /// release was published last, and a Windows tag would send Mac users to an .exe.
+    static let releasesPage = URL(string: "https://github.com/\(owner)/\(repo)/releases")!
     /// The downloaded app must have JichoBot's bundle id and the installed app's signing team.
     static let bundleId = "org.jichobot.desktop"
     static func codeRequirement(teamId: String) -> String? {
@@ -40,6 +43,11 @@ enum MacUpdate {
                            pageURL: page, headline: headline(r["body"] as? String))
         }
         return releases.max { isNewer($1.version, than: $0.version) }
+    }
+
+    /// This Mac release's page, or the release list when none is known.
+    static func releasePage(_ release: Release?) -> URL {
+        release?.pageURL ?? releasesPage
     }
 
     /// "v0.5.1" → "0.5.1"; "windows-v0.5.0", "linux-latest", "android-v0.2.0" → nil.

@@ -69,6 +69,21 @@ impl Registry {
         serde_json::to_string(&Stored { devices: self.devices.clone() }).unwrap_or_else(|_| "{\"devices\":[]}".into())
     }
 
+    /// The public key of the phone that holds this code, when it has sent one and has not been revoked.
+    pub fn signer_for_token(&self, token: &str) -> Option<Signer> {
+        if self.broken || !pairing::is_token(token) {
+            return None;
+        }
+        for device in &self.devices {
+            let same = constant_eq(device.token.as_bytes(), token.as_bytes());
+            if same && !device.revoked && !device.public_key.is_empty() {
+                let public_key = b64_decode(&device.public_key)?;
+                return Some(Signer { id: device.id.clone(), public_key });
+            }
+        }
+        None
+    }
+
     /// True when this code belongs to a phone that has not been revoked.
     /// Every stored code is compared, so a miss does not stop early.
     pub fn accepts(&self, token: &str) -> bool {
@@ -187,6 +202,11 @@ impl Registry {
 pub struct Issued {
     pub id: String,
     pub token: String,
+}
+
+pub struct Signer {
+    pub id: String,
+    pub public_key: Vec<u8>,
 }
 
 fn sanitize(devices: Vec<Device>) -> Vec<Device> {

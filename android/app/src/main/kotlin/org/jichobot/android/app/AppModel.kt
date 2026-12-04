@@ -39,6 +39,7 @@ import org.jichobot.android.link.DiscoveryPolicy
 import org.jichobot.android.link.DiscoveryState
 import org.jichobot.android.link.PinnedProbe
 import org.jichobot.android.link.DemoLink
+import org.jichobot.android.link.DecisionSigner
 import org.jichobot.android.link.DeviceKey
 import org.jichobot.android.link.Connector
 import org.jichobot.android.link.DesktopLink
@@ -559,7 +560,7 @@ class AppModel(private val context: Context) : LinkListener {
             route = null
             lan
         }
-        return LinkClient(p, Build.MODEL ?: "Android", this, connector = connector, deviceKey = devicePoint())
+        return LinkClient(p, Build.MODEL ?: "Android", this, connector = connector, deviceKey = devicePoint(), signer = decisionSigner())
     }
 
     private fun restartLink(p: PairingPayload) {
@@ -786,14 +787,34 @@ class AppModel(private val context: Context) : LinkListener {
     }
 
     override fun onDeviceCredential(token: String) {
-        main.post {
-            val current = currentPairing ?: return@post
-            if (mode == Mode.DEMO || current.token == token || !org.jichobot.android.link.isDeviceToken(token)) return@post
+        main.post { adoptDeviceCode(token, null) }
+    }
+
+    override fun onSignedDevice(token: String, deviceId: String) {
+        main.post { adoptDeviceCode(token, deviceId) }
+    }
+
+    /** Stores this phone's code and id, and reconnects once so the next decision is signed with them. */
+    private fun adoptDeviceCode(token: String, deviceId: String?) {
+        val current = currentPairing ?: return
+        if (mode == Mode.DEMO || !org.jichobot.android.link.isDeviceToken(token)) return
+        val hadId = store.loadDeviceId()
+        if (!deviceId.isNullOrBlank()) store.saveDeviceId(deviceId)
+        val tokenChanged = current.token != token
+        if (tokenChanged) {
             val next = current.copy(token = token)
             store.savePairing(next)
             currentPairing = next
             restartLink(next)
+        } else if (hadId == null && !deviceId.isNullOrBlank()) {
+            restartLink(current)
         }
+    }
+
+    private fun decisionSigner(): DecisionSigner? {
+        val id = store.loadDeviceId() ?: return null
+        val pkcs8 = store.loadDeviceKey()?.first ?: return null
+        return DecisionSigner(id) { message -> DeviceKey.sign(pkcs8, message) }
     }
 
     /** Loads or creates the phone's key. A keystore failure leaves the hello without a key, which older desktops already accept. */

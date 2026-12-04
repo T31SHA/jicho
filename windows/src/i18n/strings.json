@@ -8387,6 +8387,21 @@
    "ko": "새로고침",
    "ja": "更新"
   },
+  "Relay access key": {
+   "zh-Hans": "中继访问密钥",
+   "hi": "रिले एक्सेस कुंजी",
+   "es": "Clave de acceso del relay",
+   "ar": "مفتاح وصول المُرحّل",
+   "fr": "Clé d'accès du relais",
+   "bn": "রিলে অ্যাক্সেস কী",
+   "pt-BR": "Chave de acesso do relay",
+   "ru": "Ключ доступа к ретранслятору",
+   "id": "Kunci akses relay",
+   "de": "Relay-Zugangsschlüssel",
+   "tr": "Aktarıcı erişim anahtarı",
+   "ko": "릴레이 액세스 키",
+   "ja": "リレーのアクセスキー"
+  },
   "Relay: installed": {
    "zh-Hans": "中继：已安装",
    "hi": "रिले: इंस्टॉल है",
@@ -10576,6 +10591,21 @@
    "tr": "Bu görüşmenin kaydı artık yok.",
    "ko": "이 통화 녹음이 사라졌어요.",
    "ja": "この通話の録音はもうありません。"
+  },
+  "The same value as the relay's ACCESS_KEY secret. Stored in the Keychain on this Mac, never in settings.": {
+   "zh-Hans": "与中继的 ACCESS_KEY 机密相同。保存在这台 Mac 的钥匙串中，不会写入设置。",
+   "hi": "रिले के ACCESS_KEY सीक्रेट का वही मान। इस Mac की कीचेन में रहता है, सेटिंग्स में नहीं।",
+   "es": "El mismo valor que el secreto ACCESS_KEY del relay. Se guarda en el Llavero de este Mac, nunca en los ajustes.",
+   "ar": "نفس سر ACCESS_KEY في المُرحّل. يُحفظ في سلسلة المفاتيح على هذا الـ Mac، وليس في الإعدادات.",
+   "fr": "La même valeur que le secret ACCESS_KEY du relais. Conservée dans le Trousseau de ce Mac, jamais dans les réglages.",
+   "bn": "রিলের ACCESS_KEY সিক্রেটের একই মান। এই Mac-এর কীচেইনে থাকে, সেটিংসে নয়।",
+   "pt-BR": "O mesmo valor do segredo ACCESS_KEY do relay. Fica nas Chaves deste Mac, nunca nos ajustes.",
+   "ru": "То же значение, что и секрет ACCESS_KEY ретранслятора. Хранится в Связке ключей этого Mac, не в настройках.",
+   "id": "Nilai yang sama dengan rahasia ACCESS_KEY relay. Disimpan di Keychain Mac ini, bukan di pengaturan.",
+   "de": "Derselbe Wert wie das ACCESS_KEY-Geheimnis des Relays. Liegt im Schlüsselbund dieses Mac, nicht in den Einstellungen.",
+   "tr": "Aktarıcının ACCESS_KEY sırrıyla aynı değer. Bu Mac'in Anahtar Zinciri'nde durur, ayarlarda durmaz.",
+   "ko": "릴레이의 ACCESS_KEY 비밀과 같은 값이에요. 이 Mac의 키체인에 저장되고 설정에는 남지 않아요.",
+   "ja": "リレーの ACCESS_KEY シークレットと同じ値です。この Mac のキーチェーンに保存され、設定には書かれません。"
   },
   "The text JichoBot pastes": {
    "zh-Hans": "JichoBot 要粘贴的文字",

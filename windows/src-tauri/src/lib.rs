@@ -632,6 +632,11 @@ fn claude_ready() -> bool {
     claude::ready()
 }
 
+#[tauri::command]
+fn provider_registry() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../core/providers/registry.json")).expect("valid provider registry")
+}
+
 /// Settings → Chat → Your AI subscriptions: each provider's switch and
 /// whether its terminal tool is installed (looked up again on every call).
 #[tauri::command]
@@ -917,6 +922,7 @@ pub fn run() {
         .manage(pipe::HookSessions::default())
         .invoke_handler(tauri::generate_handler![
             boot,
+            provider_registry,
             mail::mail_refresh,
             mail::mail_more,
             mail::mail_search,

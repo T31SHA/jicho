@@ -2383,6 +2383,7 @@ name = "jicho-core"
 version = "0.1.0"
 dependencies = [
  "ring",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",

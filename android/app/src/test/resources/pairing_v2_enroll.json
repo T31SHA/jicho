@@ -1,0 +1,17 @@
+{
+  "note": "M3 pairing v2 enrollment vector. Generated independently with Python 'cryptography'. Byte strings are hex. P-256 points are 65-byte uncompressed. sas = HKDF-SHA256(salt='jicho-pair-v2', ikm=otp||d_pub||p_pub||p_low_pub||e_p_pub, info='sas', L=4) as big-endian u32 mod 1e6, zero-padded to 6 digits. shared = ECDH-P256 x-coordinate (32 bytes). k_dev = HKDF-SHA256(salt=otp, ikm=shared, info='jicho k_dev v1', L=32). welcome_mac = HMAC-SHA256(k_dev, 'jicho pair welcome v1' || utf8(device_id) || p_pub). hello_key = HKDF-SHA256(salt='jicho-pair', ikm=otp, info='jicho pair hello v1', L=32).",
+  "otp": "0102030405060708090a0b0c0d0e0f10",
+  "d_pub": "1111111111111111111111111111111111111111111111111111111111111111",
+  "e_d_priv": "1111111111111111111111111111111111111111111111111111111111111111",
+  "e_d_pub": "040217e617f0b6443928278f96999e69a23a4f2c152bdf6d6cdf66e5b80282d4ed194a7debcb97712d2dda3ca85aa8765a56f45fc758599652f2897c65306e5794",
+  "e_p_priv": "2222222222222222222222222222222222222222222222222222222222222222",
+  "e_p_pub": "04d65a93977caa3d1b081852ff57a79e465f1660577304baead505dd3a48589cf350185e895372df6221ea3a137557e473fddb6755f05bd507c3c533fce9c91285",
+  "p_pub": "0451a7580833898ea1b183cbd7350a4099078c6ef1c1e18e970cd7683035f25e7d0110522712b0b5a7cff081685486984a94e6831edac46e7360fa9d834a7a81a1",
+  "p_low_pub": "045b36890dacbd7c9a96bb74a1ee28b3d2d75b72e09a20ef25cf8e6fd8a9f0350d0e14bed8d4682a34d83538bdff5b96e89a6666ec0db5745d02fa1210072df75a",
+  "shared": "ccfc261f58193c98ca4ad4a53bbac6f0ee29bc4d48438090446908622ca79af6",
+  "sas": "851133",
+  "k_dev": "fdfb8631d7538bbfe58eb7f6273861fc3a689792f582e31b169ecb567846899f",
+  "device_id": "00112233445566778899aabbccddeeff",
+  "welcome_mac": "126270551e35c49eb71384ac916477da527fd34711b909aefb217f529835b61d",
+  "hello_key": "e2bd1f2761363806f3ddd3cdf2fdf1fc745eca532709824fc576d9571ae35146"
+}

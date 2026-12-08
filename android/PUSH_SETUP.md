@@ -10,6 +10,8 @@ openssl rand -base64 32
 
 Store the output as Wrangler secret `PUSH_SEAL_KEY` with `npx wrangler secret put PUSH_SEAL_KEY`. Never put either relay secret or the Firebase service-account file in the repository or Android app. The Android client uses only its Firebase app configuration; it must not contain server credentials.
 
-Verify with `cd android && ./gradlew :app:assembleDebug` and `./gradlew :app:testDebugUnitTest`. With no `google-services.json`, the Google Services plugin is not applied, `BuildConfig.PUSH_ENABLED` is false, and Firebase auto-init is disabled. The Firebase messaging dependency remains available, but push stays off.
+After a v2 pairing is accepted on both screens, the phone stores `K_dev` only in an AES-GCM blob protected by a non-exportable Android Keystore key. When `BuildConfig.PUSH_ENABLED` is true, the app enables Firebase Messaging auto-init and registers its FCM token with the configured link relay for the paired room and device id. Unpair removes that registration best-effort and clears the encrypted enrollment record.
 
-Actionable push is not yet activated by this Android slice: the current persisted link is v1 and does not carry the v2 `K_dev` or per-device push room/device binding. The messaging service therefore drops messages and does not register a token until that pairing state is implemented.
+FCM carries only the authenticated encrypted approval envelope. The phone decrypts it locally with `K_dev`, checks the approval expiry and recent-id cache, then displays Allow and Deny actions that open the approval UI. A notification action never signs or sends a decision by itself; the app requires its normal approval flow and key authentication. No command plaintext, FCM service account, or relay sealing key belongs in the Android app.
+
+With no `google-services.json`, the Google Services plugin is not applied, `BuildConfig.PUSH_ENABLED` is false, and Firebase auto-init remains disabled. Push then stays off; live link approvals continue to work.

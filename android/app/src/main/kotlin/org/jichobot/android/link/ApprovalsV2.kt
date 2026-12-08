@@ -18,7 +18,7 @@ object ApprovalsV2 {
     private val decoder = Base64.getUrlDecoder()
     private val risks = setOf("read", "write", "exec", "network", "destructive", "secret")
 
-    data class PairQr(val desktopPublic: ByteArray, val otp: ByteArray, val expiresAt: Long, val relay: String?, val room: String?)
+    data class PairQr(val desktopPublic: ByteArray, val ephemeralDesktopPublic: ByteArray, val otp: ByteArray, val expiresAt: Long, val relay: String?, val room: String?)
     data class Approval(
         val approvalId: String, val fingerprint: String, val nonce: String, val agent: String,
         val sessionId: String, val project: String, val branch: String, val toolName: String,
@@ -28,19 +28,9 @@ object ApprovalsV2 {
 
     fun parsePairQr(text: String, nowSeconds: Long): PairQr? {
         return try {
-            val uri = URI(text.trim())
-            if (uri.scheme != "jicho" || uri.host != "pair" || uri.rawFragment != null) return null
-            val pairs = (uri.rawQuery ?: return null).split('&').map {
-                val i = it.indexOf('='); require(i > 0); it.substring(0, i) to it.substring(i + 1)
-            }
-            val q = pairs.toMap(); require(q.size == pairs.size)
-            require(q.keys.all { it in setOf("v", "d", "otp", "exp", "relay", "room") })
-            require(q["v"] == "2")
-            val d = decoder.decode(q.getValue("d")); val otp = decoder.decode(q.getValue("otp"))
-            require(d.size == 65 && d[0] == 4.toByte() && otp.size == 16)
-            val exp = q.getValue("exp").toLong(); require(nowSeconds < exp)
-            require((q["relay"] == null) == (q["room"] == null))
-            PairQr(d, otp, exp, q["relay"], q["room"])
+            val p = PairingPayload.parse(text, nowSeconds) ?: return null
+            val v = p.v2 ?: return null
+            PairQr(v.desktopPublic, v.ephemeralDesktopPublic, v.otp, v.expiresAt, p.relay?.url, p.relay?.room)
         } catch (_: Exception) { null }
     }
 

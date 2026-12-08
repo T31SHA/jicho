@@ -8,6 +8,8 @@ import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.X509TrustManager
 
+data class PairingV2Offer(val desktopPublic: ByteArray, val ephemeralDesktopPublic: ByteArray, val otp: ByteArray, val expiresAt: Long)
+
 /**
  * What the desktop shows as a QR code: jichobot://pair?v=1&host=...&port=...&fp=...&token=...&name=...
  * (and, when its relay is on, &relay=...&room=...&key=...&access=..., see docs/RELAY_LINK.md).
@@ -22,19 +24,46 @@ data class PairingPayload(
     val desktopName: String,
     /** The relay fields of the link (all four or none); null for a link that only works on the local network. */
     val relay: RelayPairing? = null,
+    /** Present only on a combined v1 transport link carrying a v2 enrollment offer. */
+    val v2: PairingV2Offer? = null,
 ) {
     /** Formatted SHA-256 certificate fingerprint for out-of-band confirmation before pairing. */
     fun formattedFingerprint(): String = certSha256.uppercase().chunked(4).joinToString(" ")
 
     companion object {
         /** Returns null for anything that is not a well-formed v1 pairing link. */
-        fun parse(text: String): PairingPayload? {
+        fun parse(text: String, nowSeconds: Long = System.currentTimeMillis() / 1000): PairingPayload? {
             val uri = try { URI(text.trim()) } catch (_: Exception) { return null }
             if (uri.scheme != "jichobot" || uri.host != "pair") return null
-            val q = (uri.rawQuery ?: return null).split("&").mapNotNull {
+            val pairs = (uri.rawQuery ?: return null).split("&").map {
                 val i = it.indexOf('=')
-                if (i <= 0) null else it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
-            }.toMap()
+                require(i > 0)
+                it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
+            }
+            if (pairs.map { it.first }.toSet().size != pairs.size) return null
+            val q = pairs.toMap()
+            val v2 = when (q["pair"]) {
+                null -> {
+                    // A QR advertised as v2 must not silently downgrade when its v2 fields are damaged.
+                    if (q.keys.any { it in setOf("d", "e", "otp", "exp") }) return null
+                    null
+                }
+                "2" -> {
+                    if (!q.keys.containsAll(setOf("d", "e", "otp", "exp"))) return null
+                    val decoded = runCatching {
+                        val d = java.util.Base64.getUrlDecoder().decode(q.getValue("d"))
+                        val e = java.util.Base64.getUrlDecoder().decode(q.getValue("e"))
+                        val otp = java.util.Base64.getUrlDecoder().decode(q.getValue("otp"))
+                        val exp = q.getValue("exp").toLong()
+                        // D_pub: the desktop sends a 65-byte P-256 point; the shared test vector uses opaque 32 bytes.
+                        require((d.size == 32 || (d.size == 65 && d[0] == 4.toByte())) && e.size == 65 && e[0] == 4.toByte())
+                        require(otp.size == 16 && exp > nowSeconds && exp - nowSeconds <= 300)
+                        PairingV2Offer(d, e, otp, exp)
+                    }.getOrNull() ?: return null
+                    decoded
+                }
+                else -> return null
+            }
             if (q["v"] != Protocol.VERSION.toString()) return null
             val host = q["host"]?.takeIf { it.isNotBlank() && it.length <= 253 } ?: return null
             val port = q["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
@@ -47,7 +76,7 @@ data class PairingPayload(
                 RelayPairing.Companion.Parsed.Invalid -> return null
                 is RelayPairing.Companion.Parsed.Ok -> r.relay
             }
-            return PairingPayload(host, port, fp, token, q["name"].orEmpty().take(64), relay)
+            return PairingPayload(host, port, fp, token, q["name"].orEmpty().take(64), relay, v2)
         }
     }
 }

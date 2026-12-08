@@ -39,6 +39,9 @@ export interface AgentTask {
   sessionId?: string | null;
   /** Set only for a hook line with `v: 2`. The pill's own state is unchanged. */
   corePhase?: string;
+  /** Hook v2 process details, used only to label approval cards. */
+  pid?: number;
+  exe?: string;
   /** Claude's final message after Stop, one line; cleared when a new turn starts. */
   finalLine?: string | null;
 }
@@ -363,6 +366,18 @@ class AppState {
       this.focusId = previous;
     }
     this.notify();
+  }
+
+  /** Bring a queued request forward while preserving the order of the others. */
+  swapApproval(requestId: string) {
+    const index = this.approvalQueue.findIndex((x) => x.requestId === requestId);
+    if (index < 0 || !this.pendingApproval) return false;
+    const oldFront = this.pendingApproval;
+    this.pendingApproval = this.approvalQueue[index];
+    this.approvalQueue[index] = oldFront;
+    this.setFocus(this.pendingApproval.pillId);
+    this.notify();
+    return true;
   }
 
   updateTask(id: string, state: BotStateName) {

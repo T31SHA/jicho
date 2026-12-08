@@ -204,10 +204,10 @@ final class ApprovalRelay {
         switch decision {
         case "allow":
             log("allowed from the iPhone: \(pending.tool)")
-            HookServer.shared.sendApprovalDecision("allow", for: pending.id)
+            HookServer.shared.sendApprovalDecision("allow", for: pending.id, source: "phone")
         case "deny":
             log("denied from the iPhone: \(pending.tool)")
-            HookServer.shared.sendApprovalDecision("deny", for: pending.id)
+            HookServer.shared.sendApprovalDecision("deny", for: pending.id, source: "phone")
         default:
             log("unknown decision '\(decision)', ignored")
         }

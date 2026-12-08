@@ -6,6 +6,7 @@
 // file bytes never cross the IPC boundary. Chat only — no tools are sent, so
 // the model can answer but never act on the machine.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use reqwest::Url;
@@ -31,41 +32,29 @@ pub struct Provider {
     pub max_tokens_field: &'static str,
 }
 
-pub const PROVIDERS: &[Provider] = &[
-    Provider {
-        id: "openai",
-        name: "OpenAI",
-        base_url: "https://api.openai.com/v1",
-        key: "openai-api-key",
-        models_path: "models",
-        default_model: "gpt-4o",
-        not_chat: &[
-            "embed", "tts", "whisper", "dall-e", "audio", "realtime", "moderat", "codex",
-            "computer-use", "transcribe", "image", "sora", "babbage", "davinci", "instruct",
-        ],
-        max_tokens_field: "max_completion_tokens",
-    },
-    Provider {
-        id: "google",
-        name: "Google AI",
-        base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
-        key: "google-api-key",
-        models_path: "models",
-        default_model: "gemini-2.0-flash",
-        not_chat: &["embed", "imagen", "veo", "aqa", "tts", "audio", "live"],
-        max_tokens_field: "max_tokens",
-    },
-    Provider {
-        id: "openrouter",
-        name: "OpenRouter",
-        base_url: "https://openrouter.ai/api/v1",
-        key: "openrouter-api-key",
-        models_path: "models",
-        default_model: "openrouter/auto",
-        not_chat: &[],
-        max_tokens_field: "max_tokens",
-    },
-];
+/// The API-key, OpenAI-compatible rows of the shared provider registry
+/// (`core/providers/registry.json`). Built once; borrows from the static registry.
+pub static PROVIDERS: LazyLock<Vec<Provider>> = LazyLock::new(|| {
+    jicho_core::providers::registry()
+        .0
+        .iter()
+        .filter(|p| p.protocol == "openai_compat" && p.auth.iter().any(|a| a == "api_key"))
+        .map(|p| {
+            let q = p.quirks.as_ref().expect("openai_compat provider has quirks");
+            let not_chat: Vec<&'static str> = p.models.not_chat.iter().map(String::as_str).collect();
+            Provider {
+                id: p.id.as_str(),
+                name: q.provider_name.as_deref().unwrap_or(p.name.as_str()),
+                base_url: p.base_url.as_deref().expect("openai_compat provider has base_url"),
+                key: p.credential_name.as_deref().unwrap_or_default(),
+                models_path: q.models_path.as_deref().expect("openai_compat provider has models_path"),
+                default_model: p.models.default.as_str(),
+                not_chat: Box::leak(not_chat.into_boxed_slice()),
+                max_tokens_field: q.max_tokens_field.as_deref().unwrap_or("max_tokens"),
+            }
+        })
+        .collect()
+});
 
 pub fn provider(id: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id)
@@ -346,12 +335,72 @@ mod tests {
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         );
         assert_eq!(url(p("openrouter"), "models").unwrap().as_str(), "https://openrouter.ai/api/v1/models");
-        for prov in PROVIDERS {
+        for prov in PROVIDERS.iter() {
             assert!(crate::secrets::KNOWN_KEYS.contains(&prov.key), "{}", prov.key);
             assert!(prov.base_url.starts_with("https://"));
         }
         assert!(provider("anthropic").is_none());
         assert!(provider("ollama").is_none());
+    }
+
+    #[test]
+    fn registry_matches_the_previous_provider_table() {
+        let expected = [
+            (
+                "openai",
+                "OpenAI",
+                "https://api.openai.com/v1",
+                "openai-api-key",
+                "models",
+                "gpt-4o",
+                "max_completion_tokens",
+                vec![
+                    "embed",
+                    "tts",
+                    "whisper",
+                    "dall-e",
+                    "audio",
+                    "realtime",
+                    "moderat",
+                    "codex",
+                    "computer-use",
+                    "transcribe",
+                    "image",
+                    "sora",
+                    "babbage",
+                    "davinci",
+                    "instruct",
+                ],
+            ),
+            (
+                "google",
+                "Google AI",
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                "google-api-key",
+                "models",
+                "gemini-2.0-flash",
+                "max_tokens",
+                vec!["embed", "imagen", "veo", "aqa", "tts", "audio", "live"],
+            ),
+            (
+                "openrouter",
+                "OpenRouter",
+                "https://openrouter.ai/api/v1",
+                "openrouter-api-key",
+                "models",
+                "openrouter/auto",
+                "max_tokens",
+                vec![],
+            ),
+        ];
+        assert_eq!(PROVIDERS.len(), expected.len());
+        for (p, e) in PROVIDERS.iter().zip(expected) {
+            assert_eq!(
+                (p.id, p.name, p.base_url, p.key, p.models_path, p.default_model, p.max_tokens_field),
+                (e.0, e.1, e.2, e.3, e.4, e.5, e.6)
+            );
+            assert_eq!(p.not_chat, e.7.as_slice());
+        }
     }
 
     #[test]

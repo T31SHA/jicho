@@ -1,0 +1,35 @@
+{
+  "comment": "Kotlin will read this same file.",
+  "vectors": [
+    {
+      "decision": {
+        "approval_id": "vector-1",
+        "nonce_hex": "00112233445566778899aabbccddeeff",
+        "decision": "allow",
+        "scope": "once",
+        "device_id": "vector-device",
+        "input_digest_hex": "d24e75ea0c2e5c39cc625ce69f6bab5b0c55fc853b06dfa205cdc1e9b201bcde",
+        "sig_hex": "30450220222a23a798918c06310e5e9547c7d644f9a6a6f21b20fe0d1a7200de80602f5e022100fa8f883be50f2bf2af6c5eb6ad5cd3deaae040781879d0f18884e4a79db0bc52"
+      },
+      "canonical": "{\"approval_id\":\"vector-1\",\"decision\":\"allow\",\"device_id\":\"vector-device\",\"input_digest\":\"d24e75ea0c2e5c39cc625ce69f6bab5b0c55fc853b06dfa205cdc1e9b201bcde\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"scope\":\"once\"}",
+      "public_key_hex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      "signature_hex": "30450220222a23a798918c06310e5e9547c7d644f9a6a6f21b20fe0d1a7200de80602f5e022100fa8f883be50f2bf2af6c5eb6ad5cd3deaae040781879d0f18884e4a79db0bc52",
+      "expected_verify": true
+    },
+    {
+      "decision": {
+        "approval_id": "vector-1",
+        "nonce_hex": "00112233445566778899aabbccddeeff",
+        "decision": "deny",
+        "scope": "once",
+        "device_id": "vector-device",
+        "input_digest_hex": "d24e75ea0c2e5c39cc625ce69f6bab5b0c55fc853b06dfa205cdc1e9b201bcde",
+        "sig_hex": "30450220222a23a798918c06310e5e9547c7d644f9a6a6f21b20fe0d1a7200de80602f5e022100fa8f883be50f2bf2af6c5eb6ad5cd3deaae040781879d0f18884e4a79db0bc52"
+      },
+      "canonical": "{\"approval_id\":\"vector-1\",\"decision\":\"deny\",\"device_id\":\"vector-device\",\"input_digest\":\"d24e75ea0c2e5c39cc625ce69f6bab5b0c55fc853b06dfa205cdc1e9b201bcde\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"scope\":\"once\"}",
+      "public_key_hex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      "signature_hex": "30450220222a23a798918c06310e5e9547c7d644f9a6a6f21b20fe0d1a7200de80602f5e022100fa8f883be50f2bf2af6c5eb6ad5cd3deaae040781879d0f18884e4a79db0bc52",
+      "expected_verify": false
+    }
+  ]
+}

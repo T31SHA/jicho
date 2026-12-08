@@ -6,6 +6,30 @@ import org.junit.Test
 import java.io.File
 
 class ApprovalsV2Test {
+    @Test fun pairingEnrollmentSharedVector() {
+        val vector = org.json.JSONObject(File("src/test/resources/pairing_v2_enroll.json").readText())
+        fun hex(name: String) = vector.getString(name).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val otp = hex("otp")
+        assertEquals(vector.getString("sas"), PairingV2Crypto.sas(otp, hex("d_pub"), hex("p_pub"), hex("p_low_pub"), hex("e_p_pub")))
+        assertArrayEquals(hex("hello_key"), PairingV2Crypto.helloKey(otp))
+        assertArrayEquals(hex("k_dev"), PairingV2Crypto.kDev(hex("shared"), otp))
+        val params = java.security.AlgorithmParameters.getInstance("EC").apply { init(java.security.spec.ECGenParameterSpec("secp256r1")) }
+            .getParameterSpec(java.security.spec.ECParameterSpec::class.java)
+        val privateKey = java.security.KeyFactory.getInstance("EC").generatePrivate(java.security.spec.ECPrivateKeySpec(java.math.BigInteger(1, hex("e_p_priv")), params))
+        assertArrayEquals(hex("shared"), PairingV2Crypto.ecdh(privateKey, hex("e_d_pub")))
+        val mac = PairingV2Crypto.welcomeMac(hex("k_dev"), vector.getString("device_id"), hex("p_pub"))
+        assertArrayEquals(hex("welcome_mac"), mac)
+        assertTrue(PairingV2Crypto.verifyWelcome(hex("k_dev"), vector.getString("device_id"), hex("p_pub"), mac))
+        assertFalse(PairingV2Crypto.verifyWelcome(hex("k_dev"), vector.getString("device_id"), hex("p_pub"), mac.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }))
+    }
+
+    @Test fun pairingQrRequiresEphemeralDesktopPoint() {
+        val point = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(65).also { it[0] = 4 })
+        val otp = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(16))
+        val qr = "jichobot://pair?v=1&host=localhost&port=1&fp=${"ab".repeat(32)}&token=abcdefghijklmnop&name=desk&pair=2&d=$point&e=$point&otp=$otp&exp=300"
+        assertNotNull(ApprovalsV2.parsePairQr(qr, 1))
+        assertNull(ApprovalsV2.parsePairQr(qr.replace("&e=$point", ""), 1))
+    }
     @Test fun canonicalDecisionUsesSortedCompactEscapedJson() {
         val bytes = ApprovalsV2.canonicalDecision("a\"b", "allow", "phone\\id", "a".repeat(64), "b".repeat(32), "once")
         assertEquals("{\"approval_id\":\"a\\\"b\",\"decision\":\"allow\",\"device_id\":\"phone\\\\id\",\"input_digest\":\"${"a".repeat(64)}\",\"nonce\":\"${"b".repeat(32)}\",\"scope\":\"once\"}", String(bytes, Charsets.UTF_8))

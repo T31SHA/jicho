@@ -48,6 +48,22 @@ class PairingTest {
         assertTrue(formatted.startsWith("ABAB ABAB ABAB"))
     }
 
+    @Test fun parsesCombinedV2OfferAndRejectsDamagedOrExpiredOffer() {
+        val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
+        val point = b64.encodeToString(byteArrayOf(4) + ByteArray(64).also { it[31] = 1; it[63] = 1 })
+        val desktop = b64.encodeToString(ByteArray(32) { 0x11 })
+        val otp = b64.encodeToString(ByteArray(16) { it.toByte() })
+        val link = "$good&pair=2&d=$desktop&e=$point&otp=$otp&exp=1300"
+        val parsed = PairingPayload.parse(link, 1000)!!
+        assertEquals(1300L, parsed.v2!!.expiresAt)
+        assertEquals(65, parsed.v2!!.ephemeralDesktopPublic.size)
+        // The desktop sends D_pub as a 65-byte P-256 point.
+        assertEquals(65, PairingPayload.parse(link.replace("&d=$desktop", "&d=$point"), 1000)!!.v2!!.desktopPublic.size)
+        assertNull(PairingPayload.parse(link.replace("&e=$point", "&e=bad"), 1000))
+        assertNull(PairingPayload.parse(link, 1300))
+        assertNull(PairingPayload.parse(link.replace("&pair=2", ""), 1000))
+    }
+
     @Test fun pinnedTrustManagerRejectsNonMatchingAndEmptyChains() {
         val tm = PinnedTrustManager(fp)
         try { tm.checkServerTrusted(emptyArray(), "ECDHE_ECDSA"); fail("empty chain accepted") } catch (_: CertificateException) { }

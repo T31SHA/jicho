@@ -37,6 +37,7 @@ mod platform;
 #[cfg(target_os = "linux")]
 mod portal;
 mod recap;
+mod route;
 mod secrets;
 mod session_window;
 mod settings;
@@ -923,6 +924,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             boot,
             provider_registry,
+            route::routes_get,
+            route::routes_set,
+            route::spend_get,
+            route::spend_set_cap,
             mail::mail_refresh,
             mail::mail_more,
             mail::mail_search,

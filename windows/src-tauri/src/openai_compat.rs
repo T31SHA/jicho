@@ -152,6 +152,9 @@ pub async fn send(
     if model.is_empty() {
         return Err(tf("Pick a {name} model above the chat box.", &[("name", p.name)]));
     }
+    // Hard monthly spend cap, checked before the conversation changes or the call is sent.
+    // Inert while the manifest has no prices.
+    crate::route::check_chat_cap(p.id, (chat::system_prompt(false).len() + query.len()) / 4)?;
     let turn = chat.begin(p.id);
     let user = user_message(turn.first, context.as_ref(), &query);
     let body = request_body(p, model, &chat::system_prompt(false), &turn.history, &user);
@@ -172,10 +175,35 @@ pub async fn send(
     let bytes = net::read_capped(response, net::MAX_BODY).await?;
     let json: Value = serde_json::from_slice(&bytes).map_err(|e| tf("Bad API response: {error}", &[("error", &e.to_string())]))?;
     let text = reply_text(p, &json)?;
+    let output_estimate = json.pointer("/choices/0/message/content").and_then(Value::as_str).map_or(0, |t| t.len() / 4);
+    crate::route::record_chat_usage(p.id, usage_of(&json), body.to_string().len() / 4, output_estimate);
 
     let plain = chat::plain_question(turn.first, context.as_ref(), &query);
     chat.commit(&turn, user, json!({ "role": "assistant", "content": text }), &plain, &text);
     Ok(ChatReply { text })
+}
+
+fn usage_of(json: &Value) -> Option<(u64, u64)> {
+    let u = json.get("usage")?;
+    Some((u.get("prompt_tokens")?.as_u64()?, u.get("completion_tokens")?.as_u64()?))
+}
+
+pub async fn complete(p: &Provider, key: &str, model: &str, system: &str, user: &str, max_tokens: u32, timeout: Duration) -> Result<(String, Option<(u64, u64)>), String> {
+    let endpoint = url(p, "chat/completions")?;
+    let mut body = json!({"model": model, "messages": [{"role":"system","content":system},{"role":"user","content":user}]});
+    body[p.max_tokens_field] = json!(max_tokens);
+    let response = net::client(&endpoint, timeout)?.post(endpoint).bearer_auth(key).json(&body).send().await
+        .map_err(|e| e.to_string())?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = net::read_capped(response, net::MAX_ERROR_BODY).await.unwrap_or_default();
+        return Err(status_error(p, status.as_u16(), &net::error_detail(&body)));
+    }
+    let bytes = net::read_capped(response, net::MAX_BODY).await?;
+    let json: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let text = reply_text(p, &json)?;
+    let usage = usage_of(&json);
+    Ok((text, usage))
 }
 
 /// The provider's chat models. Only ever asked with the user's key, once they

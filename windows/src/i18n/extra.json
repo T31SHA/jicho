@@ -7713,6 +7713,22 @@
       "tr": "Bu indirmenin imzası uyuşmuyor, bu yüzden hiçbir şey kurulmadı.",
       "ko": "이 다운로드의 서명이 맞지 않아 아무것도 설치하지 않았어요.",
       "ja": "このダウンロードの署名が一致しないので、何もインストールしませんでした。"
+    },
+    "Monthly AI spend cap reached. Raise it in Settings or use another provider.": {
+      "en": "Monthly AI spend cap reached. Raise it in Settings or use another provider.",
+      "zh-Hans": "已达到每月 AI 支出上限。请在设置中提高上限或使用其他提供商。",
+      "hi": "मासिक AI खर्च सीमा पूरी हो गई। इसे सेटिंग्स में बढ़ाएँ या किसी अन्य प्रदाता का उपयोग करें।",
+      "es": "Se alcanzó el límite mensual de gasto en IA. Súbelo en Ajustes o usa otro proveedor.",
+      "ar": "تم بلوغ حد الإنفاق الشهري على الذكاء الاصطناعي. ارفعه في الإعدادات أو استخدم مزودًا آخر.",
+      "fr": "Le plafond mensuel des dépenses IA est atteint. Augmentez-le dans Réglages ou utilisez un autre fournisseur.",
+      "bn": "মাসিক AI ব্যয়ের সীমা পূর্ণ হয়েছে। সেটিংসে সীমা বাড়ান বা অন্য প্রদানকারী ব্যবহার করুন।",
+      "pt-BR": "O limite mensal de gastos com IA foi atingido. Aumente-o em Ajustes ou use outro provedor.",
+      "ru": "Достигнут месячный лимит расходов на ИИ. Увеличьте его в настройках или выберите другого провайдера.",
+      "id": "Batas pengeluaran AI bulanan tercapai. Naikkan di Pengaturan atau gunakan penyedia lain.",
+      "de": "Das monatliche KI-Ausgabenlimit ist erreicht. Erhöhen Sie es in den Einstellungen oder nutzen Sie einen anderen Anbieter.",
+      "tr": "Aylık yapay zekâ harcama sınırına ulaşıldı. Ayarlardan yükseltin veya başka bir sağlayıcı kullanın.",
+      "ko": "월간 AI 지출 한도에 도달했습니다. 설정에서 한도를 높이거나 다른 제공업체를 사용하세요.",
+      "ja": "月間 AI 利用額の上限に達しました。設定で上限を引き上げるか、別のプロバイダーを使ってください。"
     }
   }
 }

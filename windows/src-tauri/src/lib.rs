@@ -889,6 +889,11 @@ fn open_settings_window(app: AppHandle, page: Option<String>) {
 }
 
 pub fn run() {
+    // Hidden: `jichobot audit verify`. Not listed anywhere in the window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if audit::wants_verify(&args) {
+        std::process::exit(audit::print_verify());
+    }
     platform::prepare_environment();
     let loaded = settings::load();
     i18n::set_picked(&loaded.language);

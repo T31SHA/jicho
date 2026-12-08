@@ -87,13 +87,24 @@ class SecureStore(context: Context) {
 
     fun loadDeviceId(): String? = currentDeviceId()
 
-    fun savePushEndpoint(endpoint: String?) {
-        if (endpoint == null) prefs.edit().remove(ENDPOINT_PREF).apply()
-        else if (endpoint.length <= 2048) prefs.edit().putString(ENDPOINT_PREF, encrypt(endpoint)).apply()
+    /** The UnifiedPush endpoint lives inside the one encrypted blob, next to the pairing (RelayGuardsTest: one putString). */
+    @Synchronized fun savePushEndpoint(endpoint: String?) {
+        val o = blobObject()
+        if (endpoint == null) o.remove("pushEndpoint")
+        else if (endpoint.length <= 2048) o.put("pushEndpoint", endpoint)
+        putBlob(o)
     }
 
-    fun loadPushEndpoint(): String? = prefs.getString(ENDPOINT_PREF, null)?.let {
-        try { decrypt(it).takeIf { value -> value.length <= 2048 } } catch (_: Exception) { null }
+    fun loadPushEndpoint(): String? = blobObject().optString("pushEndpoint", "").takeIf { it.isNotEmpty() && it.length <= 2048 }
+
+    private fun putBlob(o: JSONObject) {
+        prefs.edit().putString(PREF, encrypt(o.toString())).apply()
+    }
+
+    private fun blobObject(): JSONObject {
+        val plain = readPlain() ?: return JSONObject().put("v", 2)
+        if (plain.startsWith("jichobot://")) return JSONObject().put("v", 2).put("pairing", plain)
+        return try { JSONObject(plain) } catch (_: Exception) { JSONObject().put("v", 2) }
     }
 
     /** One write for the whole blob, so the pairing and the phone key cannot end up in a second preference. */
@@ -104,7 +115,8 @@ class SecureStore(context: Context) {
         if (pkcs8 != null && pkcs8.isNotEmpty()) o.put("pkcs8", Base64.encodeToString(pkcs8, Base64.NO_WRAP))
         if (!point.isNullOrEmpty()) o.put("point", point)
         if (!deviceId.isNullOrEmpty()) o.put("deviceId", deviceId)
-        prefs.edit().putString(PREF, encrypt(o.toString())).apply()
+        blobObject().optString("pushEndpoint", "").takeIf { it.isNotEmpty() }?.let { o.put("pushEndpoint", it) }
+        putBlob(o)
     }
 
     private fun currentDeviceId(): String? {
@@ -157,7 +169,6 @@ class SecureStore(context: Context) {
     private companion object {
         const val ALIAS = "jichobot_pairing_key"
         const val PREF = "pairing"
-        const val ENDPOINT_PREF = "push_endpoint"
         const val IV_BYTES = 12
     }
 }

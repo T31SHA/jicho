@@ -190,6 +190,28 @@ class Notifications(private val context: Context) {
         if (alert == OverlayPolicy.ApprovalAlert.HEADS_UP && !keepScreenOff) wakeScreen()
     }
 
+    /** A sealed push can wake a closed app, but cannot create a live approval action until the link is open. */
+    fun showPushApproval(agentName: String, approvalText: String, approvalId: String) {
+        val channel = CH_APPROVAL_QUIET
+        val text = org.jichobot.android.core.SafeText.singleLine(approvalText).take(240)
+        val publicVersion = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_kito)
+            .setContentTitle(context.getString(R.string.approval_title))
+            .setContentText(context.getString(R.string.notif_unlock)).build()
+        val notification = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_kito)
+            .setContentTitle(agentName.take(80).ifBlank { context.getString(R.string.approval_title) })
+            .setSubText(context.getString(R.string.approval_title))
+            .setContentText(text.ifBlank { context.getString(R.string.approval_title) })
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setAutoCancel(true)
+            .setContentIntent(open(null, false, NotificationIds.requestCode("push:$approvalId")))
+            .build()
+        runCatching { nm.notify("push:$approvalId", NotificationIds.APPROVAL_ID, notification) }
+    }
+
     /**
      * A request on a sleeping phone lights the screen for a few seconds, so the lock screen shows the notification
      * ("Unlock to see the request"). The phone stays locked; nothing about the command is shown.

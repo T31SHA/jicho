@@ -7,6 +7,7 @@ import { ICONS } from "./icons";
 import { Ticker } from "./ticker";
 import { State, type AgentTask } from "../core/state";
 import { phaseText, pillsBesideList } from "../island/sessions";
+import { pendingApprovals, riskOf, sourceLabel } from "../island/approvals-list";
 import { washRGBA, type IslandViewName, type Wash } from "../core/layout";
 import { createMiniBot, pruneMiniBots } from "../kito/minibots";
 import { buildPrompt } from "./chat";
@@ -561,7 +562,15 @@ function buildEmpty(actions: ViewActions): ViewHost {
 // ── Approval ──────────────────────────────────────────────────────────────────
 
 /** How long a fresh permission card ignores clicks on its buttons. */
-const CLICK_GUARD_MS = 600;
+export const CLICK_GUARD_MS = 600;
+let approvalShownAt = 0;
+export function approvalClickGuardPassed(): boolean { return performance.now() - approvalShownAt >= CLICK_GUARD_MS; }
+function riskTitle(risk: ReturnType<typeof riskOf>): string {
+  switch (risk) {
+    case "read": return t("Read"); case "write": return t("Write"); case "network": return t("Network");
+    case "exec": return t("Exec"); case "destructive": return t("Destructive"); case "secret": return t("Secret");
+  }
+}
 
 /**
  * The ⌃ in the corner of a waiting card: folds the island to its compact size
@@ -579,9 +588,11 @@ function foldButton(actions: ViewActions): HTMLElement {
 function buildApproval(actions: ViewActions): ViewHost {
   const who = h("div");
   const code = h("div", { class: "code" });
+  const details = h("div", { class: "approval-details" });
+  const others = h("div", { class: "approval-others" });
   const row = h("div", { class: "actions" });
   const el = h("div", { class: "view" },
-    card("amber", stack(116, 16, who, code, row), foldButton(actions)));
+    card("amber", stack(116, 16, who, code, details, others, row), foldButton(actions)));
   let rowKey = "";
   // The card pops up under a cursor that was busy with something else: a click
   // meant for the window underneath must not land on Allow. Clicks in the first
@@ -603,6 +614,7 @@ function buildApproval(actions: ViewActions): ViewHost {
       if (req !== shownFor) {
         shownFor = req;
         shownAt = performance.now();
+        approvalShownAt = shownAt;
       }
       clear(who);
       who.append(agentWho(State.focusTask, t("needs permission")));
@@ -610,6 +622,27 @@ function buildApproval(actions: ViewActions): ViewHost {
       // is the command, the file path or the URL being authorised, not just the
       // name of the tool asking.
       code.textContent = State.pendingApproval?.command || State.pendingApproval?.tool || "…";
+      clear(details);
+      const front = State.pendingApproval;
+      if (front) {
+        const level = riskOf(front.tool, front.command);
+        details.append(h("span", { class: `risk-chip risk-${level}`, text: riskTitle(level) }));
+        const label = sourceLabel(State.tasks.find((task) => task.id === front.pillId));
+        if (label) details.append(h("span", { class: "approval-source", text: label }));
+      }
+      const total = (State.pendingApproval ? 1 : 0) + State.approvalQueue.length;
+      clear(others);
+      if (total > 1) {
+        others.append(h("span", { class: "approval-count", text: t("{current} of {total}", { current: "1", total: String(total) }) }));
+        for (const request of pendingApprovals(State).slice(1)) {
+          const risk = riskOf(request.tool, request.command);
+          const short = request.command || request.tool;
+          const button = h("button", { class: "approval-queue-item", onclick: () => State.swapApproval(request.requestId) },
+            h("span", { text: `${request.tool}: ${short.length > 54 ? `${short.slice(0, 51)}…` : short}` }),
+            h("span", { class: `risk-chip risk-${risk}`, text: riskTitle(risk) }));
+          others.append(button);
+        }
+      }
       // Two buttons, built once per kind of card. Rebuilding them between a
       // mouse-down and a mouse-up would swallow the click. "Always" is gone until
       // the remembered-rules list exists to back it. Antigravity and Cursor wait

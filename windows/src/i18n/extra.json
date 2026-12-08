@@ -7819,6 +7819,36 @@
       "ko": "{total}개 중 {current}",
       "ja": "{total} 件中 {current}"
     },
+    "Platform: {platform}": {
+      "zh-Hans": "平台：{platform}",
+      "hi": "प्लेटफ़ॉर्म: {platform}",
+      "es": "Plataforma: {platform}",
+      "ar": "المنصة: {platform}",
+      "fr": "Plateforme : {platform}",
+      "bn": "প্ল্যাটফর্ম: {platform}",
+      "pt-BR": "Plataforma: {platform}",
+      "ru": "Платформа: {platform}",
+      "id": "Platform: {platform}",
+      "de": "Plattform: {platform}",
+      "tr": "Platform: {platform}",
+      "ko": "플랫폼: {platform}",
+      "ja": "プラットフォーム: {platform}"
+    },
+    "Last seen: {date}": {
+      "zh-Hans": "上次在线：{date}",
+      "hi": "अंतिम बार देखा: {date}",
+      "es": "Última vez: {date}",
+      "ar": "آخر ظهور: {date}",
+      "fr": "Vu pour la dernière fois : {date}",
+      "bn": "শেষ দেখা: {date}",
+      "pt-BR": "Visto por último: {date}",
+      "ru": "Последний раз: {date}",
+      "id": "Terakhir terlihat: {date}",
+      "de": "Zuletzt gesehen: {date}",
+      "tr": "Son görülme: {date}",
+      "ko": "마지막 확인: {date}",
+      "ja": "最終確認: {date}"
+    },
     "Monthly AI spend cap reached. Raise it in Settings or use another provider.": {
       "en": "Monthly AI spend cap reached. Raise it in Settings or use another provider.",
       "zh-Hans": "已达到每月 AI 支出上限。请在设置中提高上限或使用其他提供商。",

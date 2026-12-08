@@ -233,12 +233,21 @@ fn a_paired_phone_gets_sessions_and_answers_the_request() {
         assert_eq!(approval["pillId"], "integration_claude");
         assert_eq!(approval["tool"], "Bash");
         assert_eq!(approval["command"], "npm run build");
+        let v2 = c.expect("approval.v2").await;
+        assert_eq!(v2["approval_id"], "req-1");
+        assert_eq!(v2["risk"], "write");
+        assert_eq!(v2["tool"]["command"], "npm run build");
+        assert_eq!(v2["created_at"].as_u64(), Some(approval["createdAt"].as_u64().unwrap() / 1000));
+        assert_eq!(v2["expires_at"].as_u64(), Some(v2["created_at"].as_u64().unwrap() + 115));
         let fp = approval["fingerprint"].as_str().unwrap().to_string();
         assert_eq!(fp, super::hub::fingerprint("integration_claude", "s1", "Bash", "npm run build", "req-1"));
 
         c.send(json!({ "type": "decision", "fingerprint": fp, "decision": "allow" })).await;
         let resolved = c.expect("approvalResolved").await;
         assert_eq!(resolved["fingerprint"], fp);
+        let withdrawn = c.expect("approval.withdrawn").await;
+        assert_eq!(withdrawn["approval_id"], "req-1");
+        assert_eq!(withdrawn["reason"], "resolved");
         assert_eq!(rig.decisions(), vec![("req-1".to_string(), true)]);
 
         c.send(json!({ "type": "ping" })).await;
@@ -1890,6 +1899,72 @@ fn a_phone_key_gets_its_own_code_and_keeps_it_when_the_shared_code_changes() {
         let mut closed = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
         closed.send(json!({ "type": "hello", "v": 1, "token": device_token })).await;
         assert_eq!(closed.recv().await.unwrap()["code"], "auth");
+    });
+}
+
+#[test]
+fn a_valid_decision_v2_is_signed_and_applied_once() {
+    use jicho_core::approvals::{RemoteDecision, Scope};
+    use ring::rand::SystemRandom;
+    use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+    block_on(async {
+        let rig = Rig::start().await;
+        let rng = SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng).unwrap();
+        let public = super::relay_crypto::base64url_encode(pair.public_key().as_ref());
+        let mut phone = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        phone.send(json!({ "type": "hello", "v": 1, "token": TOKEN, "device": "Pixel", "platform": "android", "deviceKey": public })).await;
+        let welcome = phone.recv().await.unwrap();
+        let approval_id = "v2-once";
+        rig.approval(approval_id, "npm run build", 0);
+        let approval = phone.expect("approval.v2").await;
+        let device_id = welcome["deviceId"].as_str().unwrap();
+        let mut remote = RemoteDecision {
+            approval_id: approval_id.into(), nonce_hex: approval["nonce"].as_str().unwrap().into(),
+            decision: "allow".into(), scope: Scope::Once, device_id: device_id.into(),
+            input_digest_hex: approval["tool"]["input_digest"].as_str().unwrap().into(), sig: Vec::new(),
+        };
+        remote.sig = pair.sign(&rng, &remote.canonical()).unwrap().as_ref().to_vec();
+        let mut tampered = remote.clone();
+        tampered.sig[0] ^= 1;
+        phone.send(json!({ "type": "decision.v2", "approval_id": tampered.approval_id, "nonce": tampered.nonce_hex,
+            "decision": tampered.decision, "scope": "once", "device_id": tampered.device_id,
+            "input_digest": tampered.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&tampered.sig) })).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.decisions().is_empty(), "a tampered signature must not answer the request");
+        let mut wrong_nonce = remote.clone();
+        let replacement = if wrong_nonce.nonce_hex.starts_with('0') { "1" } else { "0" };
+        wrong_nonce.nonce_hex.replace_range(0..1, replacement);
+        wrong_nonce.sig = pair.sign(&rng, &wrong_nonce.canonical()).unwrap().as_ref().to_vec();
+        phone.send(json!({ "type": "decision.v2", "approval_id": wrong_nonce.approval_id, "nonce": wrong_nonce.nonce_hex,
+            "decision": wrong_nonce.decision, "scope": "once", "device_id": wrong_nonce.device_id,
+            "input_digest": wrong_nonce.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&wrong_nonce.sig) })).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.decisions().is_empty(), "a signed but wrong nonce must not answer the request");
+        let mut session_decision = remote.clone();
+        session_decision.scope = Scope::Session;
+        session_decision.sig = pair.sign(&rng, &session_decision.canonical()).unwrap().as_ref().to_vec();
+        phone.send(json!({ "type": "decision.v2", "approval_id": session_decision.approval_id, "nonce": session_decision.nonce_hex,
+            "decision": session_decision.decision, "scope": "session", "device_id": session_decision.device_id,
+            "input_digest": session_decision.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&session_decision.sig) })).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.decisions().is_empty(), "session scope must leave the request waiting");
+        phone.send(json!({ "type": "decision.v2", "approval_id": remote.approval_id, "nonce": remote.nonce_hex,
+            "decision": remote.decision, "scope": "once", "device_id": remote.device_id,
+            "input_digest": remote.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&remote.sig) })).await;
+        phone.expect("approvalResolved").await;
+        phone.expect("approval.withdrawn").await;
+        assert_eq!(rig.decisions(), vec![(approval_id.to_string(), true)]);
+        phone.send(json!({ "type": "decision.v2", "approval_id": remote.approval_id, "nonce": remote.nonce_hex,
+            "decision": remote.decision, "scope": "once", "device_id": remote.device_id,
+            "input_digest": remote.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&remote.sig) })).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert_eq!(rig.decisions().len(), 1);
     });
 }
 

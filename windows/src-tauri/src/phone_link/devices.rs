@@ -23,6 +23,10 @@ struct Device {
     id: String,
     name: String,
     #[serde(default)]
+    platform: String,
+    #[serde(default)]
+    last_seen: u64,
+    #[serde(default)]
     public_key: String,
     token: String,
     #[serde(default)]
@@ -48,6 +52,8 @@ pub struct DeviceView {
     pub id: String,
     pub name: String,
     pub has_key: bool,
+    pub platform: String,
+    pub last_seen: u64,
 }
 
 impl Registry {
@@ -153,6 +159,8 @@ impl Registry {
         let device = Device {
             id: random_id()?,
             name: clean_name(name),
+            platform: String::new(),
+            last_seen: 0,
             public_key: String::new(),
             token: random_token()?,
             revoked: false,
@@ -176,6 +184,8 @@ impl Registry {
         let device = Device {
             id: random_id()?,
             name: clean_name(name),
+            platform: String::new(),
+            last_seen: 0,
             public_key: key,
             token: random_token()?,
             revoked: false,
@@ -213,6 +223,14 @@ impl Registry {
         Some(token)
     }
 
+    pub fn hello(&mut self, token: &str, name: &str, platform: &str, now_ms: u64) {
+        if let Some(device) = self.devices.iter_mut().find(|d| !d.revoked && constant_eq(d.token.as_bytes(), token.as_bytes())) {
+            if !name.trim().is_empty() { device.name = clean_name(name); }
+            if matches!(platform, "android" | "ios") { device.platform = platform.to_string(); }
+            device.last_seen = now_ms;
+        }
+    }
+
     pub fn views(&self) -> Result<Vec<DeviceView>, String> {
         if self.broken {
             return Err("the saved phone list could not be read".into());
@@ -221,7 +239,7 @@ impl Registry {
             .devices
             .iter()
             .filter(|d| !d.revoked)
-            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), has_key: !d.public_key.is_empty() })
+            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), has_key: !d.public_key.is_empty(), platform: d.platform.clone(), last_seen: d.last_seen })
             .collect())
     }
 
@@ -432,6 +450,20 @@ mod tests {
     }
 
     #[test]
+    fn admitted_device_hello_updates_platform_and_last_seen() {
+        let mut registry = Registry::default();
+        let issued = registry.issue("Pixel").unwrap();
+        registry.hello(&issued.token, "Pixel 9", "android", 1_735_000_123_456);
+        let view = &registry.views().unwrap()[0];
+        assert_eq!(view.name, "Pixel 9");
+        assert_eq!(view.platform, "android");
+        assert_eq!(view.last_seen, 1_735_000_123_456);
+        let loaded = serde_json::from_str::<Stored>("{\"devices\":[{\"id\":\"d\",\"name\":\"Phone\",\"token\":\"legacy-token-0123456789abcd\"}]}").unwrap();
+        assert_eq!(loaded.devices[0].platform, "");
+        assert_eq!(loaded.devices[0].last_seen, 0);
+    }
+
+    #[test]
     fn the_same_key_enrolls_once_and_a_revoked_key_cannot_come_back() {
         let point = sample_p256_point();
         let mut registry = Registry::default();
@@ -496,6 +528,18 @@ mod tests {
             registry.classify_phone_decision(&enrolled.token, "someone-else", true),
             ClassifiedDecision::Reject
         ));
+    }
+
+    #[test]
+    fn revoking_one_device_does_not_change_another_devices_decision_gate() {
+        let mut registry = Registry::default();
+        let a = registry.enroll("Phone A", &sample_p256_point()).unwrap();
+        let b = registry.enroll("Phone B", &sample_p256_point()).unwrap();
+        assert!(matches!(registry.classify_phone_decision(&a.token, &a.id, true), ClassifiedDecision::Signed(_)));
+        assert!(matches!(registry.classify_phone_decision(&b.token, &b.id, true), ClassifiedDecision::Signed(_)));
+        registry.revoke(&a.id).unwrap();
+        assert!(matches!(registry.classify_phone_decision(&a.token, &a.id, true), ClassifiedDecision::Reject));
+        assert!(matches!(registry.classify_phone_decision(&b.token, &b.id, true), ClassifiedDecision::Signed(_)));
     }
 
     #[test]

@@ -33,6 +33,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:theme="@style/Theme.JichoBot">
 
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

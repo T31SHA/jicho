@@ -26,21 +26,23 @@ object ApprovalsV2 {
         val createdAt: Long, val expiresAt: Long, val host: String,
     )
 
-    fun parsePairQr(text: String, nowSeconds: Long): PairQr? = try {
-        val uri = URI(text.trim())
-        if (uri.scheme != "jicho" || uri.host != "pair" || uri.rawFragment != null) return null
-        val pairs = (uri.rawQuery ?: return null).split('&').map {
-            val i = it.indexOf('='); require(i > 0); it.substring(0, i) to it.substring(i + 1)
-        }
-        val q = pairs.toMap(); require(q.size == pairs.size)
-        require(q.keys.all { it in setOf("v", "d", "otp", "exp", "relay", "room") })
-        require(q["v"] == "2")
-        val d = decoder.decode(q.getValue("d")); val otp = decoder.decode(q.getValue("otp"))
-        require(d.size == 65 && d[0] == 4.toByte() && otp.size == 16)
-        val exp = q.getValue("exp").toLong(); require(nowSeconds < exp)
-        require((q["relay"] == null) == (q["room"] == null))
-        PairQr(d, otp, exp, q["relay"], q["room"])
-    } catch (_: Exception) { null }
+    fun parsePairQr(text: String, nowSeconds: Long): PairQr? {
+        return try {
+            val uri = URI(text.trim())
+            if (uri.scheme != "jicho" || uri.host != "pair" || uri.rawFragment != null) return null
+            val pairs = (uri.rawQuery ?: return null).split('&').map {
+                val i = it.indexOf('='); require(i > 0); it.substring(0, i) to it.substring(i + 1)
+            }
+            val q = pairs.toMap(); require(q.size == pairs.size)
+            require(q.keys.all { it in setOf("v", "d", "otp", "exp", "relay", "room") })
+            require(q["v"] == "2")
+            val d = decoder.decode(q.getValue("d")); val otp = decoder.decode(q.getValue("otp"))
+            require(d.size == 65 && d[0] == 4.toByte() && otp.size == 16)
+            val exp = q.getValue("exp").toLong(); require(nowSeconds < exp)
+            require((q["relay"] == null) == (q["room"] == null))
+            PairQr(d, otp, exp, q["relay"], q["room"])
+        } catch (_: Exception) { null }
+    }
 
     fun sas(otp: ByteArray, desktopPublic: ByteArray, phonePublic: ByteArray): String {
         require(otp.size == 16 && desktopPublic.size == 65 && phonePublic.size == 65)
@@ -61,12 +63,14 @@ object ApprovalsV2 {
         return o.toString()
     }
 
-    fun withdrawalApprovalId(json: String): String? = try {
-        val o = org.json.JSONObject(json)
-        if (o.getString("type") != "approval.withdrawn") return null
-        require(o.getString("reason") in setOf("resolved", "expired", "withdrawn"))
-        o.getString("approval_id").takeIf { it.isNotBlank() }
-    } catch (_: Exception) { null }
+    fun withdrawalApprovalId(json: String): String? {
+        return try {
+            val o = org.json.JSONObject(json)
+            if (o.getString("type") != "approval.withdrawn") return null
+            require(o.getString("reason") in setOf("resolved", "expired", "withdrawn"))
+            o.getString("approval_id").takeIf { it.isNotBlank() }
+        } catch (_: Exception) { null }
+    }
 
     fun parseApproval(json: String): Approval? = try {
         val o = org.json.JSONObject(json)

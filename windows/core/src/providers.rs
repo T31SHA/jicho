@@ -15,6 +15,7 @@ pub struct Provider {
     pub base_url: Option<String>,
     pub protocol: String,
     pub credential_name: Option<String>,
+    pub notes: Option<String>,
     pub capabilities: Capabilities,
     pub models: Models,
     pub quirks: Option<Quirks>,

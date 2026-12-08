@@ -344,6 +344,25 @@ mod tests {
     }
 
     #[test]
+    fn manifest_only_provider_urls_and_credentials_are_correct() {
+        let expected = [
+            ("deepseek", "https://api.deepseek.com/v1", "deepseek-api-key"),
+            ("qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "dashscope-api-key"),
+            ("moonshot", "https://api.moonshot.ai/v1", "moonshot-api-key"),
+            ("mistral", "https://api.mistral.ai/v1", "mistral-api-key"),
+            ("xai", "https://api.x.ai/v1", "xai-api-key"),
+        ];
+        for (id, base, key) in expected {
+            let p = p(id);
+            assert_eq!(p.base_url, base);
+            assert_eq!(p.key, key);
+            assert_eq!(url(p, "chat/completions").unwrap().as_str(), format!("{base}/chat/completions"));
+            assert_eq!(url(p, "models").unwrap().as_str(), format!("{base}/models"));
+            assert!(crate::secrets::KNOWN_KEYS.contains(&key));
+        }
+    }
+
+    #[test]
     fn registry_matches_the_previous_provider_table() {
         let expected = [
             (
@@ -393,8 +412,9 @@ mod tests {
                 vec![],
             ),
         ];
-        assert_eq!(PROVIDERS.len(), expected.len());
-        for (p, e) in PROVIDERS.iter().zip(expected) {
+        let previous: Vec<_> = PROVIDERS.iter().filter(|p| matches!(p.id, "openai" | "google" | "openrouter")).collect();
+        assert_eq!(previous.len(), expected.len());
+        for (p, e) in previous.into_iter().zip(expected) {
             assert_eq!(
                 (p.id, p.name, p.base_url, p.key, p.models_path, p.default_model, p.max_tokens_field),
                 (e.0, e.1, e.2, e.3, e.4, e.5, e.6)

@@ -21,3 +21,8 @@ test("the checked-in provider view round-trips through the shared manifest", () 
   const subscriptionOnly = registry.filter((p) => p.auth.length === 1 && p.auth[0] === "local_cli_subscription").map((p) => p.id);
   assert.deepEqual(subscriptionOnly, [...SUBSCRIPTION_ONLY]);
 });
+
+test("the manifest-only OpenAI-compatible providers appear in the provider view", () => {
+  const ids = new Set(PROVIDERS.map((provider) => provider.id));
+  for (const id of ["deepseek", "qwen", "moonshot", "mistral", "xai"]) assert.ok(ids.has(id), id);
+});

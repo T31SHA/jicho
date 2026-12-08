@@ -193,7 +193,7 @@ class Notifications(private val context: Context) {
     /** A sealed push can wake a closed app, but cannot create a live approval action until the link is open. */
     fun showPushApproval(agentName: String, approvalText: String, approvalId: String) {
         val channel = CH_APPROVAL_QUIET
-        val text = org.jichobot.android.core.SafeText.singleLine(approvalText).take(240)
+        val text = org.jichobot.android.core.SafeText.prose(approvalText).take(240)
         val publicVersion = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_kito)
             .setContentTitle(context.getString(R.string.approval_title))

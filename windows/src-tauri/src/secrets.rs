@@ -160,6 +160,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn registry_credentials_are_known_keys() {
+        for key in jicho_core::providers::credential_names() {
+            assert!(KNOWN_KEYS.contains(&key), "{key}");
+        }
+    }
+
+    #[test]
     fn presence_is_answered_from_memory_once_known() {
         remember("calcom-api-key", true);
         assert!(present("calcom-api-key"));

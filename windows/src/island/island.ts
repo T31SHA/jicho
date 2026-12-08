@@ -25,13 +25,14 @@ import { USC, UploadSeq, uploadProgressCurve } from "../upload/sequence";
 import { dominantPct, planColor } from "../core/plan";
 import { language, t, tl } from "../i18n/i18n";
 import { claudeCompactPillVisible, closePlanCard, openPlanColor, planCardOpen } from "../views/usage";
-import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
+import { approvalClickGuardPassed, buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
 import { h } from "../views/dom";
 import { buildSessionDropList, type SessionDropList } from "../views/session-drop";
 import { DROP_TEXT_RIGHT_WITH_LIST, dropTargetAt, dropTargets } from "../core/launch";
 import { IslandStateMachine } from "./fsm";
 import { refreshHookPills } from "./integrations";
 import { restoreAlertFocus } from "./hooks";
+import { isApproveShortcut } from "./approvals-list";
 import { DesktopLink } from "./desktop";
 import type { ViewCommand } from "./shortcuts";
 import { DRAG_THRESHOLD } from "../kito/desktop-logic";
@@ -1088,6 +1089,18 @@ export class Island {
     // a terminal — so it may fold a waiting card away, as Escape in the notch
     // does on macOS.
     window.addEventListener("keydown", (e) => {
+      const isMac = /Mac|iPhone|iPad|iPod/i.test(`${navigator.platform} ${navigator.userAgent}`);
+      if (!e.repeat && isApproveShortcut(e, isMac) && State.mode === "expanded" && State.pendingApproval &&
+          !State.pendingApproval.questions && approvalClickGuardPassed()) {
+        e.preventDefault();
+        const req = State.pendingApproval;
+        if (req) {
+          void Bridge.log(`decide allow req=${req.requestId}`);
+          Sound.play("approve");
+          void Bridge.approvalDecision(req.requestId, "allow");
+          this.closeApproval();
+        }
+      }
       if (e.key === "Escape" && State.mode === "expanded") {
         if (State.pendingApproval) this.foldApproval();
         else if (!State.isPinned) this.collapse();

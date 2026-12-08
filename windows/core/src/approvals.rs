@@ -119,6 +119,15 @@ impl ApprovalEngine {
         }
     }
 
+    /// Withdraw a pending request after another agent answered or the request was cancelled.
+    /// Later decisions for the same id are rejected as already resolved.
+    pub fn withdraw(&mut self, id: &str) -> Option<Resolution> {
+        if !self.pending.contains_key(id) {
+            return None;
+        }
+        Some(self.finish(id, Resolution::Deferred))
+    }
+
     /// SHA-256 of the canonical tool input. The phone signs this, not the raw text.
     pub fn digest(input: &[u8]) -> String {
         hex(&Sha256::digest(input))
@@ -297,6 +306,24 @@ mod tests {
         let due = engine.expire_due(1_010);
         assert_eq!(due, vec![("b".into(), Resolution::Deferred)]);
         assert_eq!(engine.resolve_local("b", true, Scope::Once, 1_011).unwrap_err(), RejectReason::AlreadyResolved);
+    }
+
+    #[test]
+    fn withdrawing_a_pending_request_defers_it_once() {
+        let mut engine = ApprovalEngine::new();
+        engine.request("a", b"command", Risk::Read, [7; 16], 1);
+        assert_eq!(engine.withdraw("a"), Some(Resolution::Deferred));
+        assert_eq!(engine.withdraw("a"), None);
+        assert_eq!(engine.resolve_local("a", true, Scope::Once, 2).unwrap_err(), RejectReason::AlreadyResolved);
+    }
+
+    #[test]
+    fn withdrawing_unknown_or_resolved_request_returns_none() {
+        let mut engine = ApprovalEngine::new();
+        assert_eq!(engine.withdraw("missing"), None);
+        engine.request("a", b"command", Risk::Read, [8; 16], 1);
+        engine.resolve_local("a", false, Scope::Once, 2).unwrap();
+        assert_eq!(engine.withdraw("a"), None);
     }
 
     #[test]

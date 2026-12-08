@@ -1,0 +1,6 @@
+{
+  "approval.v2": {"type":"approval.v2","approval_id":"a1","fingerprint":"v1-fp","nonce":"00000000000000000000000000000000","agent":"claude","session":{"id":"s1","project":"demo","branch":"main"},"tool":{"name":"Bash","command":"echo hi","input_digest":"1111111111111111111111111111111111111111111111111111111111111111"},"risk":"read","scopes":["once"],"created_at":100,"expires_at":700,"host":"desktop"},
+  "approval.withdrawn": {"type":"approval.withdrawn","approval_id":"a1","fingerprint":"v1-fp","reason":"resolved"},
+  "decision.v2": {"type":"decision.v2","approval_id":"a1","nonce":"00000000000000000000000000000000","decision":"allow","scope":"once","device_id":"phone-a","input_digest":"1111111111111111111111111111111111111111111111111111111111111111","sig":"AQID"},
+  "sas": {"otp":"000102030405060708090a0b0c0d0e0f","d_pub":"040102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40","p_pub":"044142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80","sas":"906815"}
+}

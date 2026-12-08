@@ -7,6 +7,8 @@
 pub mod approvals;
 pub mod events;
 pub mod ingest;
+pub mod pairing_v2;
+pub mod frames;
 pub mod policy;
 pub mod providers;
 

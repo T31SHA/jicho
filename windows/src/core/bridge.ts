@@ -14,6 +14,13 @@ import type { WaIslandView, WaSettingsView, WaTestResult } from "./whatsapp";
 export const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+export type FeatureRoute = [string, string][];
+export interface SpendStatus { month: string; spentUsd: number; capUsd: number | null; warnAt: number }
+export const routesGet = () => call<Record<string, FeatureRoute>>("routes_get");
+export const routesSet = (routes: Record<string, FeatureRoute>) => call<void>("routes_set", { routes });
+export const spendGet = () => call<SpendStatus>("spend_get");
+export const spendSetCap = (capUsd: number | null) => call<SpendStatus>("spend_set_cap", { capUsd });
+
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   if (!IS_TAURI) return null;
   try {
@@ -426,6 +433,7 @@ export const Bridge = {
   chatSend: (query: string, context: ChatContext | null, mail = false) =>
     callOrThrow<{ text: string }>("chat_send", { query, context, mail }),
   chatReset: () => call<void>("chat_reset"),
+  providerRegistry: () => call<unknown>("provider_registry"),
   /**
    * The models a provider offers, for the picker in the chat view. Rust asks
    * the provider only when it has a key (or a server address).

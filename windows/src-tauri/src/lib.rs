@@ -37,6 +37,7 @@ mod platform;
 #[cfg(target_os = "linux")]
 mod portal;
 mod recap;
+mod route;
 mod secrets;
 mod session_window;
 mod settings;
@@ -632,6 +633,11 @@ fn claude_ready() -> bool {
     claude::ready()
 }
 
+#[tauri::command]
+fn provider_registry() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../core/providers/registry.json")).expect("valid provider registry")
+}
+
 /// Settings → Chat → Your AI subscriptions: each provider's switch and
 /// whether its terminal tool is installed (looked up again on every call).
 #[tauri::command]
@@ -884,6 +890,11 @@ fn open_settings_window(app: AppHandle, page: Option<String>) {
 }
 
 pub fn run() {
+    // Hidden: `jichobot audit verify`. Not listed anywhere in the window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if audit::wants_verify(&args) {
+        std::process::exit(audit::print_verify());
+    }
     platform::prepare_environment();
     let loaded = settings::load();
     i18n::set_picked(&loaded.language);
@@ -917,6 +928,11 @@ pub fn run() {
         .manage(pipe::HookSessions::default())
         .invoke_handler(tauri::generate_handler![
             boot,
+            provider_registry,
+            route::routes_get,
+            route::routes_set,
+            route::spend_get,
+            route::spend_set_cap,
             mail::mail_refresh,
             mail::mail_more,
             mail::mail_search,

@@ -14,6 +14,11 @@ pub const KNOWN_KEYS: &[&str] = &[
     "openai-api-key",
     "google-api-key",
     "openrouter-api-key",
+    "deepseek-api-key",
+    "dashscope-api-key",
+    "moonshot-api-key",
+    "mistral-api-key",
+    "xai-api-key",
     "openai-compatible-key",
     "n8n-url",
     "n8n-api-key",
@@ -158,6 +163,13 @@ pub fn set_internal(key: &str, value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_credentials_are_known_keys() {
+        for key in jicho_core::providers::credential_names() {
+            assert!(KNOWN_KEYS.contains(&key), "{key}");
+        }
+    }
 
     #[test]
     fn presence_is_answered_from_memory_once_known() {

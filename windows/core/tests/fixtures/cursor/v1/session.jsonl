@@ -1,0 +1,6 @@
+{"hook_event_name":"sessionStart","session_id":"cursor-session-1","cwd":"/work/demo"}
+{"hook_event_name":"beforeSubmitPrompt","session_id":"cursor-session-1","cwd":"/work/demo","prompt":"Add a short greeting to the README."}
+{"hook_event_name":"permissionRequest","session_id":"cursor-session-1","cwd":"/work/demo","tool_name":"terminal","tool_input":{"command":"cat README.md"}}
+{"hook_event_name":"preToolUse","session_id":"cursor-session-1","cwd":"/work/demo","tool_name":"terminal","tool_input":{"command":"cat README.md"}}
+{"hook_event_name":"postToolUse","session_id":"cursor-session-1","cwd":"/work/demo","tool_name":"terminal","tool_input":{"command":"cat README.md"}}
+{"hook_event_name":"agentStop","session_id":"cursor-session-1","cwd":"/work/demo"}

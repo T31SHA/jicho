@@ -1,11 +1,19 @@
 import { env, exports } from "cloudflare:workers";
-import { evictDurableObject, listDurableObjectIds, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { evictDurableObject, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index.ts";
+import { sealEndpoint } from "../src/push.ts";
 import { ACCESS, behaviour, offer, open, proofOf, randomRoom, type Conn, type Harness, type Msg, type Options } from "./behaviour.ts";
 
 type Anything = Record<string, unknown>;
 const mutableEnv = env as unknown as Anything;
+const roomStub = (room: string) => env.ROOM.get(env.ROOM.idFromName(room));
+const pushRequest = (path: string, body: Record<string, unknown>, key: string | null = ACCESS) => exports.default.fetch(`https://relay.test${path}`, {
+  method: "POST", headers: { "content-type": "application/json", ...(key === null ? {} : { Authorization: `Bearer ${key}` }) }, body: JSON.stringify(body),
+});
+const pushBody = (room: string, extra: Record<string, unknown>) => ({ room, device_id: "phone-1", ...extra });
+
+afterEach(() => vi.unstubAllGlobals());
 
 function wrap(ws: WebSocket): Conn {
   ws.binaryType = "arraybuffer"; // workerd's default is a Blob
@@ -76,6 +84,95 @@ const harness = async (): Promise<Harness> => ({
 behaviour("Worker (workerd)", harness);
 
 describe("Worker only", () => {
+  it("push endpoints authenticate, enforce configured secrets, and leave room joins available", async () => {
+    const room = randomRoom();
+    const args = pushBody(room, { platform: "android", endpoint: "https://push.example.test/e" });
+    expect((await pushRequest("/push/register", args, "wrong-access-key-value-0000000000")).status).toBe(401);
+    expect((await pushRequest("/push/register", args, null)).status).toBe(401);
+    mutableEnv.PUSH_SEAL_KEY = undefined;
+    expect((await pushRequest("/push/register", args)).status).toBe(503);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(503);
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    const socket = await open(await harness(), room, "pc");
+    socket.close();
+  });
+
+  it("registers, seals the endpoint, sends the sealed payload, and unregisters through the Worker", async () => {
+    const room = randomRoom(), endpoint = "https://push.example.test/secret-endpoint", ciphertext = "opaque-ciphertext-value";
+    const seal = crypto.getRandomValues(new Uint8Array(32));
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...seal));
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input); calls.push({ url, init });
+      return new Response(null, { status: 201 });
+    });
+    const log = vi.spyOn(console, "log"), error = vi.spyOn(console, "error");
+    expect((await pushRequest("/push/register", pushBody(room, { platform: "android", endpoint }))).status).toBe(204);
+    const stored = await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.get<{ endpoint: string }>("push:phone-1"));
+    expect(stored?.endpoint).not.toContain(endpoint);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "approval-1", ciphertext }))).status).toBe(202);
+    expect(calls.map(c => c.url)).toEqual([endpoint]);
+    expect(calls[0].init?.headers).toMatchObject({ "content-type": "application/octet-stream", TTL: "600" });
+    expect(calls[0].init?.redirect).toBe("manual");
+    expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ t: "approval.v2", id: "approval-1", c: ciphertext });
+    for (const spy of [log, error]) for (const args of spy.mock.calls.flat()) expect(String(args)).not.toContain(endpoint), expect(String(args)).not.toContain(ciphertext);
+    expect((await pushRequest("/push/unregister", pushBody(room, {}))).status).toBe(204);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "approval-2", ciphertext }))).status).toBe(404);
+    const limitedRoom = randomRoom();
+    expect((await pushRequest("/push/register", pushBody(limitedRoom, { platform: "android", endpoint }))).status).toBe(204);
+    for (let i = 0; i < 60; i++) expect((await pushRequest("/push/send", pushBody(limitedRoom, { id: `limit-${i}`, ciphertext }))).status).toBe(202);
+    expect((await pushRequest("/push/send", pushBody(limitedRoom, { id: "limit-61", ciphertext }))).status).toBe(429);
+  });
+
+  it("returns push errors and removes endpoints reported gone", async () => {
+    const room = randomRoom(), seal = crypto.getRandomValues(new Uint8Array(32));
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...seal));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    const tooLarge = await exports.default.fetch("https://relay.test/push/register", { method: "POST", headers: { Authorization: `Bearer ${ACCESS}` }, body: "x".repeat(8193) });
+    expect([400, 413]).toContain(tooLarge.status);
+    // Seed via the endpoint, then model a distributor endpoint that has expired.
+    expect((await pushRequest("/push/register", pushBody(room, { platform: "android", endpoint: "https://push.example.test/gone" }))).status).toBe(204);
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 410 }));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "gone", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    expect(await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.get("push:phone-1"))).toBeUndefined();
+  });
+
+  it("rejects unsafe endpoints at registration and send, and aborts sends after ten seconds", async () => {
+    const room = randomRoom();
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    for (const endpoint of ["http://push.example.test/e", "file:///tmp/x", "https://user:pass@push.example.test/e", "https://@push.example.test/e", "https://push.example.test/e#frag", "https://push.example.test/e#", "https://127.0.0.1/e", "https://2130706433/e", "https://0x7f.1/e", "https://10.1.2.3/e", "https://100.64.0.1/e", "https://[::1]/e", "https://[::7f00:1]/e", "https://[::ffff:127.0.0.1]/e", "https://[::ffff:0808:0808]/e", "https://[fc00::7]/e", "https://[fe80::1]/e", "https://printer.local/e", "https://x.internal/e", "https://localhost./e", `https://push.example.test/${"x".repeat(2050)}`]) {
+      expect((await pushRequest("/push/register", pushBody(room, { platform: "android", endpoint }))).status, endpoint).toBe(400);
+    }
+    const storedEndpoint = await sealEndpoint(mutableEnv.PUSH_SEAL_KEY as string, "http://127.0.0.1/private");
+    await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.put("push:phone-1", { platform: "android", endpoint: storedEndpoint }));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "unsafe", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    expect(await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.get("push:phone-1"))).toBeUndefined();
+
+    const timeoutRoom = randomRoom();
+    expect((await pushRequest("/push/register", pushBody(timeoutRoom, { platform: "android", endpoint: "https://push.example.test/slow" }))).status).toBe(204);
+    vi.stubGlobal("fetch", (_input: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    }));
+    const pending = pushRequest("/push/send", pushBody(timeoutRoom, { id: "slow", ciphertext: "Y2lwaGVydGV4dA" }));
+    expect((await pending).status).toBe(503);
+    vi.unstubAllGlobals();
+  }, 15_000);
+
+  it("cleans an idle room alarm and re-arms while activity is recent", async () => {
+    const room = randomRoom(); await pushRequest("/push/unregister", pushBody(room, {}));
+    const stub = roomStub(room);
+    await runInDurableObject(stub, async (_instance, state) => { await state.storage.put("push:cleanup", { endpoint: "sealed" }); await state.storage.put("activity", Date.now() - 25 * 60 * 60 * 1000); await state.storage.setAlarm(Date.now() + 60_000); });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()])).toEqual([]);
+    await pushRequest("/push/unregister", pushBody(room, {}));
+    await runInDurableObject(stub, async (_instance, state) => { await state.storage.put("push:keep", { endpoint: "sealed" }); await state.storage.put("activity", Date.now()); await state.storage.setAlarm(Date.now() + 60_000); });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()])).toContain("push:keep");
+    expect(await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm())).toBeGreaterThan(Date.now());
+  });
+
   it("never contacts a room for a request it refuses (a stand-in room namespace records every call)", async () => {
     const calls: string[] = [];
     const fake = {
@@ -118,7 +215,7 @@ describe("Worker only", () => {
     expect(keys).toEqual([]);
   });
 
-  it("stores nothing: the room's storage stays empty through a whole conversation", async () => {
+  it("stores only an idle timestamp for room expiry through a conversation", async () => {
     const room = randomRoom();
     const pc = await open(await harness(), room, "pc");
     const phone = await open(await harness(), room, "phone");
@@ -130,7 +227,7 @@ describe("Worker only", () => {
     }
     const stub = env.ROOM.get(env.ROOM.idFromName(room));
     const keys = await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()]);
-    expect(keys).toEqual([]);
+    expect(keys).toEqual(["activity"]);
   });
 
   it("survives hibernation: the roles, the join proof and the access generation live in the sockets", async () => {

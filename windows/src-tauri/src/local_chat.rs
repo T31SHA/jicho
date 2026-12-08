@@ -102,6 +102,21 @@ pub fn server(settings: &Settings, id: &str) -> Option<Server> {
     Some(Server { id, name, url: url.clone(), key })
 }
 
+pub async fn complete(server: &Server, model: &str, system: &str, user: &str, max_tokens: u32, timeout: Duration) -> Result<String, String> {
+    let base = base_url(server)?;
+    let endpoint = net::join(&base, "v1/chat/completions");
+    let body = json!({"model":model,"messages":[{"role":"system","content":system},{"role":"user","content":user}],"max_tokens":max_tokens,"stream":false});
+    let response = net::client(&base, timeout)?.post(endpoint).header("Authorization", bearer(server.key.as_deref())).json(&body).send().await.map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let detail = net::read_capped(response, net::MAX_ERROR_BODY).await.unwrap_or_default();
+        return Err(format!("{}: {status}: {}", server.name, net::error_detail(&detail)));
+    }
+    let bytes = net::read_capped(response, net::MAX_BODY).await?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    value.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).ok_or_else(|| t("No response text."))
+}
+
 /// The usual address of a server on this machine; none for "custom". Ollama's
 /// own OLLAMA_HOST wins when it is set, as the Ollama CLI does.
 fn usual_address(id: &str) -> Option<String> {

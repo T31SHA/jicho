@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - 'windows/src-tauri/src/phone_link/**'
+      - 'android/relay/**'
       - 'android/app/src/**'
       - 'docs/ANDROID_LINK.md'
       - '.github/workflows/phone-link.yml'
@@ -15,6 +16,7 @@ on:
     branches: [main, master]
     paths:
       - 'windows/src-tauri/src/phone_link/**'
+      - 'android/relay/**'
       - 'android/app/src/**'
       - 'docs/ANDROID_LINK.md'
       - 'docs/RELAY_LINK.md'

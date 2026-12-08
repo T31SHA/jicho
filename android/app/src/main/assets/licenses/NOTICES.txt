@@ -18,6 +18,10 @@ The pairing QR code is read with ZXing Core 3.5.3 ("Zebra Crossing", https://git
 
 The user interface, the camera preview and the language runtime come from AndroidX (Jetpack Compose, Material 3, Activity, Lifecycle, CameraX), Copyright The Android Open Source Project, and the Kotlin standard library, Copyright JetBrains s.r.o. and Kotlin Programming Language contributors. They are licensed under the Apache License, Version 2.0, the full text of which is below. They are used unmodified.
 
+5. Firebase Cloud Messaging (optional push)
+
+When the app is built with the owner's google-services.json, approval push notifications use the Firebase Cloud Messaging Android SDK (firebase-messaging, through the Firebase BoM), Copyright Google LLC, licensed under the Apache License, Version 2.0, the full text of which is below. It depends on Google Play services libraries, Copyright Google LLC, provided under the Android Software Development Kit License (https://developer.android.com/studio/terms). Without that file the libraries are in the app but never started. Push messages carry only an encrypted approval that the desktop sealed for this phone.
+
 No warranty: the software is provided "as is", as the licences below say.
 
 ------------------------------

@@ -3,7 +3,7 @@
 // The wire is specified in docs/RELAY_LINK.md.
 
 export const MAX_FRAME = 66_000; // bytes; a v1 line is at most 65,536 plus a header, a tag and padding
-export const RATE_PER_SECOND = 30;
+export const RATE_PER_SECOND = 60;
 export const RATE_BURST = 60;
 export const ROOM_ID = /^[A-Za-z0-9_-]{22}$/;
 export const B64URL_32 = /^[A-Za-z0-9_-]{43}$/;

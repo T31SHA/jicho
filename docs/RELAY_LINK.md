@@ -56,8 +56,9 @@ Sec-WebSocket-Protocol: jichobot.v1, jichobot.join.<K_join, base64url>
   closed with `1008 join proof`. When the room is empty the record is gone.
 - **Slots.** One live socket per role. A new socket for a role that already has one (with a valid join proof) replaces the
   old one, which is closed with `1000 replaced`. One phone per room.
-- **Limits.** A frame is at most 66,000 bytes (larger: close `1009`). Per room, a token bucket of 30 messages/s sustained,
-  burst 60 (over: close `1008 rate`). Per source address, a limit on new connections at the Worker (`429`).
+- **Limits.** A frame is at most 66,000 bytes (larger: close `1009`). Per room, a token bucket of 60 messages/s, burst 60;
+  excess frames are dropped and ten consecutive excess frames close that sender with `1008 sustained rate`. Per source address,
+  10 new connections per minute at the Worker (`429`). Rooms and their push registrations expire after 24 hours idle.
 - **No buffering.** A frame for an absent peer is dropped and the sender receives the text message `{"peer":"offline"}`.
 - **Hints.** When the other role joins or leaves, the relay sends the remaining socket a text message
   `{"peer":"online"}` or `{"peer":"offline"}`. Hints are for the status line and the phone's retry; **they are never

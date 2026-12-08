@@ -201,7 +201,7 @@ export function behaviour(name: string, make: () => Promise<Harness>) {
       expect(await b.pc.quiet(100)).toBe(true);
     });
 
-    it("closes a socket that floods (1008 'rate')", async () => {
+    it("drops excess frames and closes sustained flooding (1008 'sustained rate')", async () => {
       const { pc, phone } = await pair();
       for (let i = 0; i < 300; i++) phone.send(new Uint8Array([i & 255]));
       let closed: Msg | undefined;
@@ -209,7 +209,7 @@ export function behaviour(name: string, make: () => Promise<Harness>) {
         const m = await phone.next(3000);
         if (m.kind === "close") closed = m;
       }
-      expect(closed).toEqual({ kind: "close", code: 1008, reason: "rate" });
+      expect(closed).toEqual({ kind: "close", code: 1008, reason: "sustained rate" });
       // The other side received at most the burst and the refill, far fewer than 300.
       let got = 0;
       while (!(await pc.quiet(150))) {

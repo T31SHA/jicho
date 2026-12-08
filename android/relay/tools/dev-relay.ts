@@ -22,7 +22,7 @@ interface Peer {
   role: Role;
   verifier: string;
   gen: string;
-  bucket: Bucket;
+  strikes: number;
   replaced: boolean;
 }
 
@@ -37,7 +37,7 @@ export interface Relay {
 
 export async function startRelay(options: { port?: number; host?: string; accessKey?: string; connectsPerMinute?: number } = {}): Promise<Relay> {
   let accessKey = options.accessKey;
-  const rooms = new Map<string, Partial<Record<Role, Peer>> & { verifier?: string }>();
+  const rooms = new Map<string, Partial<Record<Role, Peer>> & { verifier?: string; bucket?: Bucket }>();
   const connects = new Map<string, number[]>();
   const wss = new WebSocketServer({
     noServer: true,
@@ -77,7 +77,8 @@ export async function startRelay(options: { port?: number; host?: string; access
 
     wss.handleUpgrade(req, socket, head, (ws) => {
       const room = rooms.get(target.room) ?? {};
-      const live = (Object.values(room).filter((v) => typeof v === "object") as Peer[]).filter((p) => !p.replaced);
+      room.bucket ??= new Bucket(RATE_PER_SECOND, RATE_BURST);
+      const live = [room.pc, room.phone].filter((p): p is Peer => !!p && !p.replaced);
       if (live.length > 0 && live[0].verifier !== verifier) {
         ws.close(1008, "join proof");
         return;
@@ -87,7 +88,7 @@ export async function startRelay(options: { port?: number; host?: string; access
         old.replaced = true;
         old.ws.close(1000, "replaced");
       }
-      const me: Peer = { ws, role: target.role, verifier, gen, bucket: new Bucket(RATE_PER_SECOND, RATE_BURST), replaced: false };
+      const me: Peer = { ws, role: target.role, verifier, gen, strikes: 0, replaced: false };
       room[target.role] = me;
       rooms.set(target.room, room);
       const peer = room[otherRole(target.role)];
@@ -104,7 +105,11 @@ export async function startRelay(options: { port?: number; host?: string; access
         }
         const frame = Buffer.isBuffer(data) ? data : Buffer.concat(data as Buffer[]);
         if (frame.length > MAX_FRAME) return ws.close(1009, "too big");
-        if (!me.bucket.take()) return ws.close(1008, "rate");
+        if (!room.bucket!.take()) {
+          if (++me.strikes >= 10) return ws.close(1008, "sustained rate");
+          return;
+        }
+        me.strikes = 0;
         const other = room[otherRole(me.role)];
         if (!other || other.replaced || other.ws.readyState !== other.ws.OPEN) return ws.send(PEER_OFFLINE);
         other.ws.send(frame, { binary: true });

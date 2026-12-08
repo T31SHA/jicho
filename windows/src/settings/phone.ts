@@ -539,7 +539,14 @@ function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLEle
               box.replaceChildren(h("div", { class: "hint", text: String(err) }));
             });
           });
-          return h("div", { class: "row" }, h("span", { text: device.name }), revoke);
+          const platform = device.platform || t("Unknown");
+          const lastSeen = device.lastSeen > 0
+            ? new Date(device.lastSeen).toLocaleString()
+            : t("Unknown");
+          return h("div", { class: "row" }, h("span", {},
+            h("span", { text: device.name }),
+            h("span", { class: "hint", text: `${t("Platform: {platform}", { platform })} · ${t("Last seen: {date}", { date: lastSeen })}` }),
+          ), revoke);
         });
         const add = h("button", { text: t("Pair a phone with its own code") });
         add.addEventListener("click", () => {

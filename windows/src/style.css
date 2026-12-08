@@ -769,6 +769,16 @@ body {
 
 /* ── Agent pills ────────────────────────────────────────────────────────── */
 
+.session-list:empty { display: none; }
+.session-list { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 0; }
+.session-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; height: 22px; padding: 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; cursor: default;
+}
+.session-row .phase { opacity: 0.65; font-size: 11px; }
+.who-row .phase, .who .phase { opacity: 0.65; font-size: 11px; margin-left: 6px; }
+
 .pills {
   position: relative;
   z-index: 1;
@@ -893,6 +903,14 @@ body {
   text-overflow: ellipsis;
   user-select: text;
 }
+
+.approval-details, .approval-queue-item { display: flex; align-items: center; gap: 6px; }
+.approval-source, .approval-count { color: var(--dim-2); font: 400 10px var(--font); }
+.risk-chip { display: inline-flex; padding: 1px 5px; border-radius: 8px; background: rgba(255,255,255,.09); color: var(--dim-2); font: 500 9px var(--font); }
+.risk-destructive, .risk-secret { color: #ffb3a8; background: rgba(255,110,90,.14); }
+.approval-others { display: flex; flex-direction: column; gap: 3px; max-height: 48px; overflow: auto; }
+.approval-queue-item { justify-content: space-between; min-width: 0; padding: 2px 5px; border: 0; border-radius: 5px; background: rgba(255,255,255,.05); color: var(--dim-2); font: 400 10px var(--font); text-align: left; cursor: pointer; }
+.approval-queue-item > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .stack {
   position: relative;

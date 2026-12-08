@@ -1,0 +1,5 @@
+{"hook_event_name":"sessionStart","session_id":"codex-session-1","cwd":"/work/demo"}
+{"hook_event_name":"userPromptSubmitted","session_id":"codex-session-1","cwd":"/work/demo","prompt":"Add a short greeting to the README."}
+{"hook_event_name":"permissionRequest","session_id":"codex-session-1","cwd":"/work/demo","tool_name":"Edit","tool_input":{"file_path":"README.md"}}
+{"hook_event_name":"preToolUse","session_id":"codex-session-1","cwd":"/work/demo","tool_name":"Edit","tool_input":{"file_path":"README.md","new_string":"Hello!"}}
+{"hook_event_name":"agentStop","session_id":"codex-session-1","cwd":"/work/demo"}

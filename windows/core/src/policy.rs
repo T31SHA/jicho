@@ -63,7 +63,8 @@ impl FromStr for Rule {
 /// Evaluate a request. A deny rule always wins. Shell compound commands are
 /// allowed only when every segment has an allow rule. A shell command that
 /// hides another command (`$(…)`, backticks, process substitution or a new
-/// line) is never allowed by a rule; it can still be denied, otherwise it asks.
+/// line), escapes a character, redirects to or from a file, or leaves a quote
+/// open is never allowed by a rule; it can still be denied, otherwise it asks.
 pub fn evaluate(rules: &[Rule], tool: &str, input: &str) -> Decision {
     let shell = is_shell(tool);
     let segments = if shell { split_commands(input) } else { vec![input.to_string()] };
@@ -105,7 +106,25 @@ fn risk_rank(risk: Risk) -> u8 {
 }
 
 fn hides_a_command(input: &str) -> bool {
-    input.contains("$(") || input.contains('`') || input.contains("<(") || input.contains(">(") || input.contains('\n') || input.contains('\r')
+    input.contains("$(") || input.contains('`') || input.contains('\n') || input.contains('\r')
+        // An escaped quote would hide a separator from the splitter below.
+        || input.contains('\\')
+        // A redirect writes or reads a file the rule never named.
+        || input.contains('>') || input.contains('<')
+        || has_open_quote(input)
+}
+
+fn has_open_quote(input: &str) -> bool {
+    let mut quote = None;
+    for ch in input.chars() {
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => {}
+            None if ch == '\'' || ch == '"' => quote = Some(ch),
+            None => {}
+        }
+    }
+    quote.is_some()
 }
 
 fn is_shell(tool: &str) -> bool { matches!(tool, "Bash" | "Shell" | "run_shell_command" | "exec_command") }
@@ -193,6 +212,10 @@ mod tests {
             assert_eq!(evaluate(&rules, "Bash", input), Decision::Ask, "{input}");
         }
         assert_eq!(evaluate(&[rule("Deny Bash(git *)")], "Bash", "git status $(x)"), Decision::Deny);
+        let echo = [rule("Allow Bash(echo *)")];
+        for input in ["echo \\\"; rm -rf ~", "echo x > ~/.bashrc", "echo x < /etc/passwd", "echo 'open; rm -rf ~"] {
+            assert_eq!(evaluate(&echo, "Bash", input), Decision::Ask, "{input}");
+        }
         assert_eq!(classify("mcp__unknown__tool", "x"), Risk::Exec);
     }
 

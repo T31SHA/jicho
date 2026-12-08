@@ -28,7 +28,7 @@ pub async fn clean(raw: &str, style: Style, app: Option<&str>, words: &[String])
     }
     let user = format!("<dictation>\n{raw}\n</dictation>");
     let timeout = if crate::claude::uses_relay() { RELAY_TIMEOUT } else { TIMEOUT };
-    match crate::claude::complete(MODEL, &system(style, app, words), &user, 2048, timeout).await {
+    match crate::route::complete(jicho_core::routing::Feature::DictationCleanup, &system(style, app, words), &user, 2048, timeout).await {
         Ok(reply) => {
             let cleaned = reply.replace("<dictation>", "").replace("</dictation>", "").trim().to_string();
             if plausible(&cleaned, raw) {

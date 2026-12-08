@@ -1,0 +1,24 @@
+{
+  "device_secret_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+  "nonce_hex": "030303030303030303030303",
+  "approval": {
+    "type": "approval.v2",
+    "approval_id": "a1",
+    "preview": {
+      "secret": "no"
+    },
+    "tool": {
+      "name": "Bash"
+    }
+  },
+  "plaintext_without_preview": {
+    "type": "approval.v2",
+    "approval_id": "a1",
+    "tool": {
+      "name": "Bash"
+    }
+  },
+  "ciphertext_b64url": "AwMDAwMDAwMDAwMDm3y_-PPhozqqW86lv5PiF-whFjmbtckpGxWJY6KLEOFfLoVkYBNKTmj-2RGtwZMgG3sCFjWF9YdwTLVbWd_4kbjeqDFjFhLDQRaQtrwx98E",
+  "plaintext_utf8": "{\"approval_id\":\"a1\",\"tool\":{\"name\":\"Bash\"},\"type\":\"approval.v2\"}",
+  "note": "plaintext_utf8 is the exact sealed bytes: compact JSON, object keys sorted at every level, preview removed; AAD is the UTF-8 approval_id"
+}

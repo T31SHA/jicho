@@ -130,6 +130,11 @@ impl std::fmt::Debug for PairedDevice {
 }
 
 impl PairedDevice {
+    /// Secret used to derive this device's approval push key. Never serialize or log it.
+    pub fn push_device_secret(&self) -> &[u8; 32] {
+        &self.k_dev
+    }
+
     pub fn approval_devices(&self) -> [Device; 2] {
         [
             Device {

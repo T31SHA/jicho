@@ -37,3 +37,19 @@ fn decision_v2_canonical_json_and_signatures_match_shared_vectors() {
         }
     }
 }
+
+#[test]
+fn push_v1_vector_seals_and_opens() {
+    let v: serde_json::Value = serde_json::from_str(include_str!("vectors/push_v1.json")).unwrap();
+    let hex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+    let secret = hex(v["device_secret_hex"].as_str().unwrap());
+    let nonce = hex(v["nonce_hex"].as_str().unwrap());
+    assert_eq!(jicho_core::push::canonical_json(&v["plaintext_without_preview"]), v["plaintext_utf8"].as_str().unwrap());
+    let (id, c) = jicho_core::push::seal_push(&secret, &v["approval"], &|dest| {
+        dest.copy_from_slice(&nonce);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(c, v["ciphertext_b64url"].as_str().unwrap());
+    assert_eq!(jicho_core::push::open_push(&secret, &id, &c).unwrap(), v["plaintext_without_preview"]);
+}

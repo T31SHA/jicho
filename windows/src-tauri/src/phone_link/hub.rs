@@ -740,6 +740,15 @@ impl Hub {
         (id, evicted)
     }
 
+    pub fn token_connected(&self, token: &str) -> bool {
+        self.inner.lock().unwrap().subs.iter().any(|s| constant_eq(s.token.as_bytes(), token.as_bytes()))
+    }
+
+    pub fn current_approval_v2(&self) -> Option<serde_json::Value> {
+        let inner = self.inner.lock().unwrap();
+        inner.approval.as_ref().and_then(|a| serde_json::from_str(&approval_v2_line(a)).ok())
+    }
+
     /// Remember which code this connection used, so revoke can close that phone and no other.
     pub fn tag_token(&self, id: u64, token: &str) {
         if let Some(sub) = self.inner.lock().unwrap().subs.iter_mut().find(|s| s.id == id) {

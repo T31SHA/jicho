@@ -44,6 +44,7 @@ dashscope.aliyuncs.com # JichoBot/Sources/App/AppState.swift:240
 developers.openai.com # windows/src-tauri/src/cli_relay.rs:89
 docs.github.com # windows/src-tauri/src/cli_relay.rs:91
 ethereum-rpc.publicnode.com # JichoBot/Sources/App/PortfolioController.swift:774
+fcm.googleapis.com # android/relay/src/push.ts:39 (FCM HTTP v1 send)
 flow.ai # windows/src/hub/search.ts:97
 flow.app # windows/src/hub/search.ts:101
 geminicli.com # windows/src-tauri/src/cli_relay.rs:88
@@ -64,6 +65,7 @@ mosaic.scdn.co # windows/src-tauri/src/spotify.rs:2044
 music.apple.com # JichoBot/Sources/App/Voice/LiveVoiceControls.swift:66
 notes.me # JichoBot/Sources/App/NoteTaker.swift:243
 notion.so # windows/src-tauri/src/integrations.rs:1143
+oauth2.googleapis.com # android/relay/src/push.ts:31 (service-account token)
 objects.githubusercontent.com # windows/src-tauri/src/update.rs:940
 open.spotify.com # windows/src-tauri/src/spotify.rs:293
 openrouter.ai # windows/src-tauri/src/openai_compat.rs:61
@@ -74,6 +76,7 @@ polygon-rpc.com # JichoBot/Sources/App/PortfolioController.swift:775
 release-assets.githubusercontent.com # windows/src-tauri/src/update.rs:940
 resend.com # windows/src/island/island.ts:229
 rest.cosmos.directory # JichoBot/Sources/App/PortfolioController.swift:940
+room.invalid # android/relay/src/index.ts:66 (Durable Object stub URL; .invalid never resolves)
 rpc.mainnet.near.org # JichoBot/Sources/App/PortfolioController.swift:960
 s.whatsapp.net # windows/src-tauri/src/whatsapp/model.rs:132
 t31sha.github.io # JichoBot/Sources/Phone/AboutView.swift:112
@@ -81,6 +84,7 @@ vercel.com # windows/src/island/island.ts:230
 vm.tiktok.com # windows/src-tauri/src/whatsapp/model.rs:453
 web.whatsapp.com # windows/src-tauri/src/whatsapp/mod.rs:1026
 www.coinbase.com # JichoBot/Sources/App/CryptoController.swift:58
+www.googleapis.com # android/relay/src/push.ts:27 (FCM OAuth scope URI, not fetched)
 www.okx.com # JichoBot/Sources/App/CryptoController.swift:44
 www.spotify.com # windows/src-tauri/src/spotify.rs:28
 xrplcluster.com # JichoBot/Sources/App/PortfolioController.swift:903

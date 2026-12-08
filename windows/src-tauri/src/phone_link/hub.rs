@@ -483,6 +483,10 @@ struct Approval {
     /// What a phone with its own key signs. Empty only if the random source failed.
     nonce_hex: String,
     input_digest_hex: String,
+    session_id: String,
+    project: String,
+    created_seconds: u64,
+    expires_seconds: u64,
 }
 
 /// What reaches a connection's writer.
@@ -628,8 +632,7 @@ impl Hub {
             return;
         }
         if let Some(old) = inner.approval.take() {
-            let line = resolved_line(&old.fingerprint);
-            broadcast(&mut inner, &line);
+            broadcast_resolution(&mut inner, &old, "withdrawn");
         }
         if let Some(a) = approval.filter(|a| !a.request_id.is_empty()) {
             let tool = clip(&a.tool, 64);
@@ -647,20 +650,29 @@ impl Hub {
                 (now / 1000) as i64,
                 (APPROVAL_TTL_MS / 1000) as i64,
             );
+            let project = inner.sessions.iter().find(|s| s.pill_id == a.pill_id).and_then(|s| s.project.clone()).unwrap_or_default();
+            let session_id = a.session_id.clone();
+            let pill_id = a.pill_id.clone();
             let approval = Approval {
-                fingerprint: fingerprint(&a.pill_id, &a.session_id, &tool, &command, &a.request_id),
+                fingerprint: fingerprint(&pill_id, &session_id, &tool, &command, &a.request_id),
                 request_id: a.request_id,
-                pill_id: a.pill_id,
+                pill_id,
                 tool,
                 command,
                 truncated,
                 created_at: now,
                 nonce_hex: opened.nonce_hex,
                 input_digest_hex: opened.input_digest_hex,
+                session_id,
+                project,
+                created_seconds: opened.created_at as u64,
+                expires_seconds: opened.expires_at as u64,
             };
             let line = approval_line(&approval);
+            let v2 = approval_v2_line(&approval);
             inner.approval = Some(approval);
             broadcast(&mut inner, &line);
+            broadcast(&mut inner, &v2);
         }
     }
 
@@ -682,6 +694,7 @@ impl Hub {
         let _ = tx.try_send(Out::Line(first.into()));
         if let Some(a) = &inner.approval {
             let _ = tx.try_send(Out::Line(approval_line(a).into()));
+            let _ = tx.try_send(Out::Line(approval_v2_line(a).into()));
         }
         if answers {
             if let Some(q) = &inner.question {
@@ -806,8 +819,7 @@ impl Hub {
             };
             // Taken in every case: a request is answered once, or dismissed.
             let a = inner.approval.take().expect("checked above");
-            let line = resolved_line(&a.fingerprint);
-            broadcast(&mut inner, &line);
+            broadcast_resolution(&mut inner, &a, if late { "expired" } else { "resolved" });
             if late {
                 return Outcome::Late;
             }
@@ -821,6 +833,10 @@ impl Hub {
     /// The code this connection authenticated with. Empty when it is already gone.
     pub fn connection_token(&self, id: u64) -> String {
         self.inner.lock().unwrap().subs.iter().find(|s| s.id == id).map(|s| s.token.clone()).unwrap_or_default()
+    }
+
+    pub fn fingerprint_for_request(&self, request_id: &str) -> Option<String> {
+        self.inner.lock().unwrap().approval.as_ref().filter(|a| a.request_id == request_id).map(|a| a.fingerprint.clone())
     }
 
     /// A decision from a phone that has its own key. The signature is checked by `jicho-core`.
@@ -847,7 +863,7 @@ impl Hub {
             let late = now.saturating_sub(created_at) > APPROVAL_TTL_MS;
             if late || matches!(verified, Err(jicho_core::RejectReason::Expired)) {
                 if let Some(a) = inner.approval.take() {
-                    broadcast(&mut inner, &resolved_line(&a.fingerprint));
+                    broadcast_resolution(&mut inner, &a, "expired");
                 }
                 return Outcome::Late;
             }
@@ -855,7 +871,7 @@ impl Hub {
                 return Outcome::Invalid;
             }
             let a = inner.approval.take().expect("checked above");
-            broadcast(&mut inner, &resolved_line(&a.fingerprint));
+            broadcast_resolution(&mut inner, &a, "resolved");
             a.request_id
         };
         self.host.decide(&request_id, allow);
@@ -1146,8 +1162,7 @@ fn expire(inner: &mut Inner, now: u64) {
     }
     if inner.approval.as_ref().is_some_and(|a| now.saturating_sub(a.created_at) > APPROVAL_TTL_MS) {
         let a = inner.approval.take().expect("checked above");
-        let line = resolved_line(&a.fingerprint);
-        broadcast(inner, &line);
+        broadcast_resolution(inner, &a, "expired");
     }
 }
 
@@ -1287,6 +1302,17 @@ fn approval_line(a: &Approval) -> String {
     .to_string()
 }
 
+fn approval_v2_line(a: &Approval) -> String {
+    json!({
+        "type": "approval.v2", "approval_id": a.request_id, "fingerprint": a.fingerprint,
+        "nonce": a.nonce_hex, "agent": a.pill_id,
+        "session": { "id": a.session_id, "project": a.project, "branch": "" },
+        "tool": { "name": a.tool, "command": a.command, "input_digest": a.input_digest_hex },
+        "risk": "write", "scopes": ["once"], "created_at": a.created_seconds,
+        "expires_at": a.expires_seconds, "host": ""
+    }).to_string()
+}
+
 fn signing_nonce() -> Result<[u8; 16], ()> {
     #[cfg(test)]
     if nonce_fails() {
@@ -1317,6 +1343,12 @@ fn fail_signing_nonce(fail: bool) {
 
 fn resolved_line(fingerprint: &str) -> String {
     json!({ "type": "approvalResolved", "fingerprint": fingerprint }).to_string()
+}
+
+fn broadcast_resolution(inner: &mut Inner, a: &Approval, reason: &str) {
+    broadcast(inner, &resolved_line(&a.fingerprint));
+    broadcast(inner, &json!({ "type": "approval.withdrawn", "approval_id": a.request_id,
+        "fingerprint": a.fingerprint, "reason": reason }).to_string());
 }
 
 /// The first `max` characters, on a character boundary.
@@ -1757,8 +1789,9 @@ mod tests {
 
         hub.publish(vec![session("finished")], Some(approval("r1", "ls")), 7_000);
         let a = drain(&mut rx);
-        assert_eq!(a.len(), 1);
+        assert_eq!(a.len(), 2);
         assert_eq!(a[0]["type"], "approval");
+        assert_eq!(a[1]["type"], "approval.v2");
         assert_eq!(a[0]["command"], "ls");
         assert_eq!(a[0]["createdAt"], 7_000);
         let fp = a[0]["fingerprint"].as_str().unwrap().to_string();
@@ -1767,6 +1800,8 @@ mod tests {
         let gone = drain(&mut rx);
         assert_eq!(gone[0]["type"], "approvalResolved");
         assert_eq!(gone[0]["fingerprint"], fp);
+        assert_eq!(gone[1]["type"], "approval.withdrawn");
+        assert_eq!(gone[1]["reason"], "withdrawn");
     }
 
     #[test]
@@ -1776,7 +1811,7 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(16);
         hub.subscribe(tx, 2_000, false);
         let lines = drain(&mut rx);
-        assert_eq!(lines.iter().map(|l| l["type"].as_str().unwrap()).collect::<Vec<_>>(), ["sessions", "approval"]);
+        assert_eq!(lines.iter().map(|l| l["type"].as_str().unwrap()).collect::<Vec<_>>(), ["sessions", "approval", "approval.v2"]);
         // A request already past its time is not offered.
         let (tx, mut rx) = mpsc::channel(16);
         hub.subscribe(tx, 1_000 + APPROVAL_TTL_MS + 1, false);

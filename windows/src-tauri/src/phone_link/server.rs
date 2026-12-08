@@ -112,7 +112,7 @@ pub struct Shared {
     admission: Arc<Admission>,
     /// Phones that have their own code. Empty until the link loads the keystore.
     pub devices: Arc<Mutex<super::devices::Registry>>,
-    /// Writes that list after a hello enrolls a key. None in tests.
+    /// Writes the device list after an admitted hello changes it. None in tests.
     persist_devices: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
@@ -304,6 +304,12 @@ where
     if let Some(t) = &ticket {
         t.authenticated();
     }
+    {
+        let name = hello["device"].as_str().unwrap_or("");
+        let platform = hello["platform"].as_str().unwrap_or("");
+        shared.devices.lock().unwrap().hello(&sent_token, name, platform, (shared.clock)());
+        shared.save_devices();
+    }
     // Capabilities: offered only if the phone asked and the user's switch is on right now. A phone
     // that sends none (an older app) is never sent, and never answered, anything about chat.
     let asked_chat = hello["caps"].as_array().is_some_and(|c| c.iter().any(|x| x == "chat"));
@@ -423,6 +429,31 @@ where
                         }
                     }
                 }
+            }
+            Some("decision.v2") => {
+                let Some(fields) = msg.as_object() else { continue };
+                if fields.len() != 8 || ["type", "approval_id", "nonce", "decision", "scope", "device_id", "input_digest", "sig"].iter().any(|key| !fields.contains_key(*key)) {
+                    continue;
+                }
+                let Some(approval_id) = msg["approval_id"].as_str().filter(|s| !s.is_empty() && s.len() <= 128) else { continue };
+                let Some(nonce) = msg["nonce"].as_str().filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())) else { continue };
+                let Some(decision) = msg["decision"].as_str().filter(|s| matches!(*s, "allow" | "deny")) else { continue };
+                let Some(scope) = msg["scope"].as_str().filter(|s| matches!(*s, "once" | "session")) else { continue };
+                if scope != "once" { continue; }
+                let Some(device_id) = msg["device_id"].as_str().filter(|s| !s.is_empty() && s.len() <= 64) else { continue };
+                let Some(input_digest) = msg["input_digest"].as_str().filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())) else { continue };
+                let Some(sig_text) = msg["sig"].as_str().filter(|s| !s.is_empty() && s.len() <= 256) else { continue };
+                let Some(sig) = super::relay_crypto::base64url_decode(sig_text) else { continue };
+                let token = shared.hub.connection_token(id);
+                let classified = shared.devices.lock().unwrap().classify_phone_decision(&token, device_id, true);
+                let super::devices::ClassifiedDecision::Signed(signer) = classified else { continue };
+                let Some(fingerprint) = shared.hub.fingerprint_for_request(approval_id) else { continue };
+                let remote = jicho_core::approvals::RemoteDecision {
+                    approval_id: approval_id.to_string(), nonce_hex: nonce.to_string(), decision: decision.to_string(),
+                    scope: jicho_core::Scope::Once, device_id: signer.id.clone(), input_digest_hex: input_digest.to_string(), sig,
+                };
+                let device = jicho_core::approvals::Device { id: signer.id, public_key: signer.public_key, biometric: false, revoked: false };
+                let _ = shared.hub.decide_signed(&fingerprint, &remote, device, (shared.clock)());
             }
             Some("answer") if answers => {
                 // One list of labels per question. A malformed one, or one that does not match the pending question

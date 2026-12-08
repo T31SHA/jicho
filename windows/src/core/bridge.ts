@@ -86,6 +86,8 @@ export interface PhoneLinkDevice {
   id: string;
   name: string;
   hasKey: boolean;
+  platform: string;
+  lastSeen: number;
 }
 
 /** One session as the phone sees it; Rust stamps `updatedAt`. */

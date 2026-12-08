@@ -7713,6 +7713,36 @@
       "tr": "Bu indirmenin imzası uyuşmuyor, bu yüzden hiçbir şey kurulmadı.",
       "ko": "이 다운로드의 서명이 맞지 않아 아무것도 설치하지 않았어요.",
       "ja": "このダウンロードの署名が一致しないので、何もインストールしませんでした。"
+    },
+    "Platform: {platform}": {
+      "zh-Hans": "平台：{platform}",
+      "hi": "प्लेटफ़ॉर्म: {platform}",
+      "es": "Plataforma: {platform}",
+      "ar": "المنصة: {platform}",
+      "fr": "Plateforme : {platform}",
+      "bn": "প্ল্যাটফর্ম: {platform}",
+      "pt-BR": "Plataforma: {platform}",
+      "ru": "Платформа: {platform}",
+      "id": "Platform: {platform}",
+      "de": "Plattform: {platform}",
+      "tr": "Platform: {platform}",
+      "ko": "플랫폼: {platform}",
+      "ja": "プラットフォーム: {platform}"
+    },
+    "Last seen: {date}": {
+      "zh-Hans": "上次在线：{date}",
+      "hi": "अंतिम बार देखा: {date}",
+      "es": "Última vez: {date}",
+      "ar": "آخر ظهور: {date}",
+      "fr": "Vu pour la dernière fois : {date}",
+      "bn": "শেষ দেখা: {date}",
+      "pt-BR": "Visto por último: {date}",
+      "ru": "Последний раз: {date}",
+      "id": "Terakhir terlihat: {date}",
+      "de": "Zuletzt gesehen: {date}",
+      "tr": "Son görülme: {date}",
+      "ko": "마지막 확인: {date}",
+      "ja": "最終確認: {date}"
     }
   }
 }

@@ -87,6 +87,15 @@ class SecureStore(context: Context) {
 
     fun loadDeviceId(): String? = currentDeviceId()
 
+    fun savePushEndpoint(endpoint: String?) {
+        if (endpoint == null) prefs.edit().remove(ENDPOINT_PREF).apply()
+        else if (endpoint.length <= 2048) prefs.edit().putString(ENDPOINT_PREF, encrypt(endpoint)).apply()
+    }
+
+    fun loadPushEndpoint(): String? = prefs.getString(ENDPOINT_PREF, null)?.let {
+        try { decrypt(it).takeIf { value -> value.length <= 2048 } } catch (_: Exception) { null }
+    }
+
     /** One write for the whole blob, so the pairing and the phone key cannot end up in a second preference. */
     private fun write(pairing: String?, pkcs8: ByteArray?, point: String?, deviceId: String?) {
         val o = JSONObject()
@@ -148,6 +157,7 @@ class SecureStore(context: Context) {
     private companion object {
         const val ALIAS = "jichobot_pairing_key"
         const val PREF = "pairing"
+        const val ENDPOINT_PREF = "push_endpoint"
         const val IV_BYTES = 12
     }
 }

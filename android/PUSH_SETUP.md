@@ -1,15 +1,13 @@
 # Android push setup
 
-Push requires a Firebase project with Firebase Cloud Messaging enabled. Register an Android app whose package name is the `applicationId` in `app/build.gradle.kts` (`org.jichobot.android`), download its `google-services.json`, and place it at `android/app/google-services.json`. That file is gitignored.
+Install a UnifiedPush distributor on the phone, such as ntfy from F-Droid or Google Play. If several distributors are installed, the operating system lets the user select one when JichoBot registers. Push remains unavailable until a distributor is installed and the phone is paired with a relay.
 
-Configure the link relay with the FCM service-account JSON as the Wrangler secret `FCM_SERVICE_ACCOUNT` (run `npx wrangler secret put FCM_SERVICE_ACCOUNT` from the relay project and provide the JSON when prompted). Generate the independent 32-byte relay sealing key with:
+There is no Firebase project or `google-services.json`. The relay needs only the `PUSH_SEAL_KEY` Wrangler secret. Do not put this key in the Android app.
 
-```sh
-openssl rand -base64 32
-```
+## Sealed approval delivery
 
-Store the output as Wrangler secret `PUSH_SEAL_KEY` with `npx wrangler secret put PUSH_SEAL_KEY`. Never put either relay secret or the Firebase service-account file in the repository or Android app. The Android client uses only its Firebase app configuration; it must not contain server credentials.
+The distributor returns an HTTPS endpoint to the app. The app stores it in its Keystore-encrypted preferences and registers it with the relay in place of an FCM token. When an approval is waiting, the relay seals the compact `{t:"approval.v2", id, c}` envelope for this phone using `PUSH_SEAL_KEY` and POSTs only ciphertext to the endpoint. The distributor forwards the bytes to the app. The app must open the sealed body with its enrolled per-device secret before showing or acting on an approval; it fails closed if that secret or enrollment is unavailable.
 
-Verify with `cd android && ./gradlew :app:assembleDebug` and `./gradlew :app:testDebugUnitTest`. With no `google-services.json`, the Google Services plugin is not applied, `BuildConfig.PUSH_ENABLED` is false, and Firebase auto-init is disabled. The Firebase messaging dependency remains available, but push stays off.
+Endpoint URLs are capability credentials and must not be logged or exposed. Cloudflare Workers cannot resolve DNS, so private-address checks on hostnames are best-effort; the relay can still reject unsafe schemes, userinfo, fragments, known private names, and private IP literals.
 
-Actionable push is not yet activated by this Android slice: the current persisted link is v1 and does not carry the v2 `K_dev` or per-device push room/device binding. The messaging service therefore drops messages and does not register a token until that pairing state is implemented.
+The connector is `org.unifiedpush.android:connector:3.3.6`. On this worktree there is no Android SDK, so Kotlin compilation and device verification are unavailable.

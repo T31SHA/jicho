@@ -5,8 +5,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val googleServicesFile = file("google-services.json")
-if (googleServicesFile.exists()) apply(plugin = "com.google.gms.google-services")
 
 // Release signing comes from the environment or from Gradle properties (-P on the command line, or ~/.gradle/gradle.properties), never
 // from a file in this repository. Without all of them the release build is made unsigned (it cannot be installed) rather than
@@ -26,7 +24,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("boolean", "PUSH_ENABLED", googleServicesFile.exists().toString())
         // The app's languages (English and the translations in i18n/translations); the libraries' other languages are left out of the app.
         resourceConfigurations += listOf("en", "fr", "es", "pt-rBR", "b+zh+Hans", "hi", "bn", "ru", "in", "ar", "tr", "de", "ja", "ko", "b+zh+Hant", "th", "it")
     }
@@ -68,8 +65,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
-    implementation("com.google.firebase:firebase-messaging")
+    implementation("org.unifiedpush.android:connector:3.3.6")
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.3")

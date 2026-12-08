@@ -1,6 +1,7 @@
 package org.jichobot.android
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,19 +81,12 @@ class ScanScreenTest {
         }
     }
 
-    @Test fun theNewLibrariesAreCameraXAndZxingCoreOnly_noPlayServicesNoMlKit() {
-        val full = file("build.gradle.kts")
-        assertTrue(full.contains("androidx.camera:camera-core") && full.contains("com.google.zxing:core:"))
-        // One deliberate exception: optional push uses Firebase Cloud Messaging (and with it Play services messaging).
-        // Only the BoM, firebase-messaging and the google-services plugin, and the plugin only when the owner adds
-        // google-services.json. Everything else in the list stays banned, for the scanner and for the whole app.
-        val allowed = listOf("com.google.firebase:firebase-bom:", "\"com.google.firebase:firebase-messaging\"", "com.google.gms.google-services")
-        val firebaseLines = full.lines().filter { it.contains("firebase", ignoreCase = true) || it.contains("gms", ignoreCase = true) }
-        for (line in firebaseLines) assertTrue("unexpected push dependency line: $line", allowed.any { line.contains(it) })
-        assertTrue("the google-services plugin is applied only with the owner's file",
-            full.contains("if (googleServicesFile.exists()) apply(plugin = \"com.google.gms.google-services\")"))
-        val g = full.lines().filterNot { line -> allowed.any { line.contains(it) } }.joinToString("\n")
-        for (bad in listOf("com.google.android.gms", "play-services", "mlkit", "firebase", "admob", "billingclient", "crashlytics", "camera-mlkit")) {
+    @Test fun theNewLibrariesAreCameraXZxingAndUnifiedPush_noGoogleServicesNoMlKit() {
+        val g = file("build.gradle.kts")
+        assertTrue(g.contains("androidx.camera:camera-core") && g.contains("com.google.zxing:core:"))
+        assertTrue(g.contains("org.unifiedpush.android:connector:3.3.6"))
+        assertEquals(1, g.lines().count { it.contains("org.unifiedpush") })
+        for (bad in listOf("com.google.android.gms", "play-services", "gms", "mlkit", "firebase", "admob", "billingclient", "crashlytics", "camera-mlkit")) {
             assertFalse("build.gradle.kts must not mention $bad", g.contains(bad, ignoreCase = true))
         }
         assertTrue(File("../../.github/workflows/phone-link.yml").readText().contains("mlkit"))

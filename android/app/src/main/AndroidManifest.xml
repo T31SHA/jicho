@@ -33,6 +33,9 @@
         android:fullBackupContent="@xml/backup_rules"
         android:theme="@style/Theme.JichoBot">
 
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -69,6 +72,11 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a private, user-initiated connection to the user's own computer so agent approval requests arrive as notifications." />
+        </service>
+
+        <!-- Safe without google-services.json: auto-init is disabled above; this receiver does no Firebase work when PUSH_ENABLED is false. -->
+        <service android:name=".push.JichoMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
 
         <receiver android:name=".app.ActionReceiver" android:exported="false" />

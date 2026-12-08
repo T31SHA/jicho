@@ -1,6 +1,7 @@
 build/
 .gradle/
 local.properties
+app/google-services.json
 *.iml
 .idea/
 *.apk

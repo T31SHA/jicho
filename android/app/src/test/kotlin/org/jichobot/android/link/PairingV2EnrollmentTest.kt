@@ -4,7 +4,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.math.BigInteger
-import java.nio.file.Files
 import java.security.AlgorithmParameters
 import java.security.KeyFactory
 import java.security.spec.ECGenParameterSpec
@@ -12,7 +11,7 @@ import java.security.spec.ECPrivateKeySpec
 import java.util.Base64
 
 class PairingV2EnrollmentTest {
-    private val vector = JSONObject(Files.readString(java.nio.file.Path.of("src/test/resources/pairing_v2_enroll.json")))
+    private val vector = JSONObject(java.io.File("src/test/resources/pairing_v2_enroll.json").readText())
     private fun bytes(name: String) = hex(vector.getString(name))
 
     @Test fun reproducesSharedVectorIncludingJcaEcdhAndRejectsBadMac() {

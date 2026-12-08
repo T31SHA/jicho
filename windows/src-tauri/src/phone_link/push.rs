@@ -19,6 +19,11 @@ pub fn push_base(target: &Target) -> String {
     format!("{}://{}:{}", if target.tls { "https" } else { "http" }, target.host, target.port)
 }
 
+pub async fn unregister_push(target: &Target, room: &str, access_key: &str, device_id: &str, client: &reqwest::Client) {
+    let _ = tokio::time::timeout(Duration::from_secs(5), client.post(format!("{}/push/unregister", push_base(target)))
+        .bearer_auth(access_key).json(&json!({"room": room, "device_id": device_id})).send()).await;
+}
+
 pub async fn send_push(
     target: &Target,
     room: &str,
@@ -74,6 +79,27 @@ impl Pusher {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn unregister_calls_the_configured_relay_with_room_and_device() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = vec![0; 2048];
+            let n = socket.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..n]);
+            assert!(request.starts_with("POST /push/unregister HTTP/1.1\r\n"));
+            assert!(request.to_ascii_lowercase().contains("authorization: bearer access-key"));
+            let body = request.split("\r\n\r\n").nth(1).unwrap();
+            let value: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(value, json!({"room":"room","device_id":"phone"}));
+            socket.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+        });
+        let target = Target::parse(&format!("ws://{addr}")).unwrap();
+        unregister_push(&target, "room", "access-key", "phone", &reqwest::Client::new()).await;
+        task.await.unwrap();
+    }
 
     #[tokio::test]
     async fn sends_contract_request_and_maps_statuses() {

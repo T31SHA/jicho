@@ -112,6 +112,7 @@ pub struct Shared {
     admission: Arc<Admission>,
     /// Phones that have their own code. Empty until the link loads the keystore.
     pub devices: Arc<Mutex<super::devices::Registry>>,
+    pub enrollment: Mutex<Option<Enrollment>>,
     /// Writes the device list after an admitted hello changes it. None in tests.
     persist_devices: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
@@ -127,6 +128,7 @@ impl Shared {
             features,
             admission: Admission::new(),
             devices: Arc::new(Mutex::new(super::devices::Registry::default())),
+            enrollment: Mutex::new(None),
             persist_devices: Mutex::new(None),
         })
     }
@@ -142,6 +144,77 @@ impl Shared {
             save();
         }
     }
+}
+
+pub struct Enrollment {
+    pub token: String,
+    pub session: jicho_core::pairing_v2::PairingSession,
+    pub connection: Option<u64>,
+    pub sas: Option<String>,
+    pub phone_name: Option<String>,
+    pub platform: Option<String>,
+}
+
+/// A finished secure pairing, as Settings may see it.
+pub struct Enrolled {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+}
+
+/// The user's answer to the six digits. A match derives k_dev, stores the phone's two public keys in the device list and
+/// k_dev in the keystore, then sends the welcome. Anything else stores nothing: the phone is told, its fresh code is revoked
+/// and its connection closed. Ok(None) is "not paired".
+pub fn confirm_enrollment(shared: &Shared, store: &dyn super::pairing::SecretStore, matched: bool, now: i64) -> Result<Option<Enrolled>, String> {
+    let mut pending = shared.enrollment.lock().unwrap();
+    let Some(mut p) = pending.take() else { return Err("no secure pairing is waiting".into()) };
+    let Some(conn) = p.connection.filter(|_| p.sas.is_some()) else {
+        *pending = Some(p);
+        return Err("the phone has not connected".into());
+    };
+    drop(pending);
+    let paired = if matched { p.session.confirm(true, now).ok().flatten() } else { None };
+    let Some(paired) = paired else {
+        finish_abort(shared, p, "pairing was not confirmed");
+        return Ok(None);
+    };
+    let id = paired.id.clone();
+    let stored = {
+        let mut registry = shared.devices.lock().unwrap();
+        registry.enroll_v2(&paired, &p.token).and_then(|_| registry.set_v2_secret_keystore(&id, paired.k_dev.to_vec(), store))
+    };
+    if let Err(err) = stored {
+        // Never leave a half-enrolled phone: no welcome, and the fresh code goes.
+        let _ = shared.devices.lock().unwrap().revoke_keystore(&id, store);
+        finish_abort(shared, p, "pairing could not be stored");
+        return Err(err);
+    }
+    shared.save_devices();
+    let mac = paired.welcome_mac();
+    shared.hub.send_to(conn, json!({ "type": "pair.welcome.v2", "device_id": id, "mac": super::relay_crypto::base64url_encode(&mac) }));
+    Ok(Some(Enrolled { id, name: paired.name.clone(), platform: paired.platform.clone() }))
+}
+
+/// Drops a waiting secure pairing, if any: the phone is told, its fresh code is revoked, its connection closed.
+pub fn abort_enrollment(shared: &Shared, why: &'static str) {
+    let taken = shared.enrollment.lock().unwrap().take();
+    if let Some(p) = taken {
+        finish_abort(shared, p, why);
+    }
+}
+
+fn finish_abort(shared: &Shared, p: Enrollment, why: &'static str) {
+    if let Some(conn) = p.connection {
+        shared.hub.send_to(conn, json!({ "type": "pair.abort.v2" }));
+        shared.hub.kick_connection(conn, "auth", why);
+    }
+    shared.devices.lock().unwrap().revoke_token(&p.token);
+    shared.save_devices();
+}
+
+/// True while this code belongs to a secure pairing the user has not confirmed: such a phone may not decide anything yet.
+fn enrolling(shared: &Shared, token: &str) -> bool {
+    shared.enrollment.lock().unwrap().as_ref().is_some_and(|p| constant_eq(p.token.as_bytes(), token.as_bytes()))
 }
 
 impl Shared {
@@ -373,6 +446,9 @@ where
     let _ = say(welcome).await;
     let (id, evicted) = shared.hub.subscribe_with(tx.clone(), (shared.clock)(), crate::phone_link::hub::Caps { details, answers, prefs, diffs, usage, recap, relay, services });
     shared.hub.tag_token(id, &sent_token);
+    if let Some(p) = shared.enrollment.lock().unwrap().as_mut().filter(|p| constant_eq(p.token.as_bytes(), sent_token.as_bytes()) && p.connection.is_none()) {
+        p.connection = Some(id);
+    }
 
     // 2. the conversation
     loop {
@@ -391,9 +467,28 @@ where
             break;
         }
         match msg["type"].as_str() {
+            Some("pair.hello.v2") => {
+                let mut pending = shared.enrollment.lock().unwrap();
+                let Some(p) = pending.as_mut().filter(|p| p.connection == Some(id) && constant_eq(p.token.as_bytes(), sent_token.as_bytes()) && p.sas.is_none()) else { continue };
+                let Some(sealed) = msg["sealed"].as_str().and_then(super::relay_crypto::base64url_decode) else { continue };
+                let Ok(plain) = jicho_core::pairing_v2::open_hello(&sealed, p.session.otp()) else { continue };
+                let Ok(body) = serde_json::from_slice::<serde_json::Value>(&plain) else { continue };
+                let decode = |key: &str| body[key].as_str().and_then(super::relay_crypto::base64url_decode).unwrap_or_default();
+                let hello = jicho_core::pairing_v2::PhoneHello {
+                    p_pub: decode("p_pub"), p_low_pub: decode("p_low_pub"), e_pub: decode("e_pub"),
+                    device_name: body["device_name"].as_str().unwrap_or("").to_string(),
+                    platform: body["platform"].as_str().unwrap_or("").to_string(), push: body["push"].as_bool().unwrap_or(false),
+                };
+                if let Ok(sas) = p.session.receive_hello(hello.clone(), (shared.clock)() as i64 / 1000) {
+                    p.sas = Some(sas);
+                    p.phone_name = Some(hello.device_name);
+                    p.platform = Some(hello.platform);
+                }
+            }
             Some("ping") => {
                 let _ = say(json!({ "type": "pong" })).await;
             }
+            Some("decision" | "decision.v2" | "answer") if enrolling(&shared, &sent_token) => {}
             Some("decision") => {
                 let fingerprint = msg["fingerprint"].as_str().unwrap_or("");
                 let decision = msg["decision"].as_str().unwrap_or("");
@@ -448,11 +543,16 @@ where
                 let classified = shared.devices.lock().unwrap().classify_phone_decision(&token, device_id, true);
                 let super::devices::ClassifiedDecision::Signed(signer) = classified else { continue };
                 let Some(fingerprint) = shared.hub.fingerprint_for_request(approval_id) else { continue };
+                // The key is chosen by the risk of the request this decision names: P for exec and above, P_low below.
+                let is_v2 = shared.devices.lock().unwrap().has_v2_keys(device_id);
+                let use_high = shared.hub.requires_high_key(approval_id);
+                let public_key = if is_v2 { shared.devices.lock().unwrap().v2_public_key(device_id, use_high).unwrap_or_default() } else { signer.public_key };
+                if public_key.is_empty() { continue; }
                 let remote = jicho_core::approvals::RemoteDecision {
                     approval_id: approval_id.to_string(), nonce_hex: nonce.to_string(), decision: decision.to_string(),
                     scope: jicho_core::Scope::Once, device_id: signer.id.clone(), input_digest_hex: input_digest.to_string(), sig,
                 };
-                let device = jicho_core::approvals::Device { id: signer.id, public_key: signer.public_key, biometric: false, revoked: false };
+                let device = jicho_core::approvals::Device { id: signer.id, public_key, biometric: is_v2 && use_high, revoked: false };
                 let _ = shared.hub.decide_signed(&fingerprint, &remote, device, (shared.clock)());
             }
             Some("answer") if answers => {
@@ -480,6 +580,14 @@ where
         }
     }
     shared.hub.unsubscribe(id);
+    let abandoned = {
+        let mut pending = shared.enrollment.lock().unwrap();
+        if pending.as_ref().is_some_and(|p| p.connection == Some(id)) { pending.take() } else { None }
+    };
+    if let Some(p) = abandoned {
+        shared.devices.lock().unwrap().revoke_token(&p.token);
+        shared.save_devices();
+    }
     if let Some(chat) = &chat {
         chat.cancel_conn(id);
     }

@@ -28,6 +28,8 @@ struct Device {
     last_seen: u64,
     #[serde(default)]
     public_key: String,
+    #[serde(default)]
+    p_low_pub: String,
     token: String,
     #[serde(default)]
     revoked: bool,
@@ -58,6 +60,7 @@ pub struct DeviceView {
     pub has_key: bool,
     pub platform: String,
     pub last_seen: u64,
+    pub secure: bool,
 }
 
 impl Registry {
@@ -193,6 +196,7 @@ impl Registry {
             platform: String::new(),
             last_seen: 0,
             public_key: String::new(),
+            p_low_pub: String::new(),
             token: random_token()?,
             revoked: false,
             v2_secret_present: false,
@@ -220,6 +224,7 @@ impl Registry {
             platform: String::new(),
             last_seen: 0,
             public_key: key,
+            p_low_pub: String::new(),
             token: random_token()?,
             revoked: false,
             v2_secret_present: false,
@@ -258,6 +263,22 @@ impl Registry {
         Some(token)
     }
 
+    pub fn revoke_token(&mut self, token: &str) -> bool {
+        let Some(id) = self.devices.iter().find(|d| !d.revoked && constant_eq(d.token.as_bytes(), token.as_bytes())).map(|d| d.id.clone()) else { return false };
+        self.revoke(&id).is_some()
+    }
+
+    pub fn revoke_keystore(&mut self, id: &str, store: &dyn SecretStore) -> Result<Option<String>, String> {
+        if !self.devices.iter().any(|d| d.id == id && !d.revoked) { return Ok(None); }
+        store.delete(&format!("phone-link-device-v2-{id}"))?;
+        let token = self.revoke(id).expect("active device checked before keystore deletion");
+        if let Some(device) = self.devices.iter_mut().find(|d| d.id == id) {
+            device.v2_secret = None;
+            device.v2_secret_present = false;
+        }
+        Ok(Some(token))
+    }
+
     pub fn hello(&mut self, token: &str, name: &str, platform: &str, now_ms: u64) {
         if let Some(device) = self.devices.iter_mut().find(|d| !d.revoked && constant_eq(d.token.as_bytes(), token.as_bytes())) {
             if !name.trim().is_empty() { device.name = clean_name(name); }
@@ -274,8 +295,28 @@ impl Registry {
             .devices
             .iter()
             .filter(|d| !d.revoked)
-            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), has_key: !d.public_key.is_empty(), platform: d.platform.clone(), last_seen: d.last_seen })
+            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), has_key: !d.public_key.is_empty(), platform: d.platform.clone(), last_seen: d.last_seen, secure: !d.p_low_pub.is_empty() })
             .collect())
+    }
+
+    pub fn enroll_v2(&mut self, paired: &jicho_core::pairing_v2::PairedDevice, token: &str) -> Result<(), String> {
+        let device = self.devices.iter_mut().find(|d| !d.revoked && constant_eq(d.token.as_bytes(), token.as_bytes())).ok_or("unknown phone")?;
+        device.id = paired.id.clone();
+        device.name = clean_name(&paired.name);
+        device.platform = paired.platform.clone();
+        device.public_key = b64_encode(&paired.p_pub);
+        device.p_low_pub = b64_encode(&paired.p_low_pub);
+        device.last_seen = (paired.created_at as u64).saturating_mul(1000);
+        Ok(())
+    }
+
+    pub fn v2_public_key(&self, id: &str, high: bool) -> Option<Vec<u8>> {
+        let d = self.devices.iter().find(|d| d.id == id && !d.revoked)?;
+        b64_decode(if high { &d.public_key } else { &d.p_low_pub })
+    }
+
+    pub fn has_v2_keys(&self, id: &str) -> bool {
+        self.devices.iter().any(|d| d.id == id && !d.revoked && !d.p_low_pub.is_empty())
     }
 
     fn room(&mut self) -> Result<(), String> {
@@ -341,6 +382,9 @@ fn sanitize(devices: Vec<Device>) -> Vec<Device> {
             }
             if !device.public_key.is_empty() {
                 device.public_key = normalize_key(&device.public_key)?;
+            }
+            if !device.p_low_pub.is_empty() {
+                device.p_low_pub = normalize_key(&device.p_low_pub)?;
             }
             Some(device)
         })
@@ -501,6 +545,18 @@ mod tests {
         registry.revoke(&v2.id).unwrap();
         assert!(registry.push_targets().is_empty());
         assert!(registry.set_v2_secret(&v1.id, vec![1; 31]).is_err());
+    }
+
+    #[test]
+    fn revoke_keystore_removes_the_per_device_secret() {
+        let store = MemStore::default();
+        let mut registry = Registry::default();
+        let issued = registry.issue("v2").unwrap();
+        registry.set_v2_secret_keystore(&issued.id, vec![6; 32], &store).unwrap();
+        assert!(store.get(&format!("phone-link-device-v2-{}", issued.id)).is_some());
+        assert_eq!(registry.revoke_keystore(&issued.id, &store).unwrap(), Some(issued.token));
+        assert_eq!(store.get(&format!("phone-link-device-v2-{}", issued.id)).as_deref(), Some(""));
+        assert!(registry.push_targets().is_empty());
     }
 
     #[test]

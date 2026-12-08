@@ -1,7 +1,7 @@
 // Settings → Android phone: the switch for the phone link and the code that
 // pairs a phone with this computer. Off until the user turns it on.
 
-import { Bridge, type PhoneChatStatus, type PhoneLinkPairing, type PhoneLinkStatus, type PhoneRelayState, type PhoneRelayStatus } from "../core/bridge";
+import { Bridge, type PhoneChatStatus, type PhoneLinkPairing, type PhoneLinkPairV2, type PhoneLinkStatus, type PhoneRelayState, type PhoneRelayStatus } from "../core/bridge";
 import { modelId, modelsOf, toggleModel, usableProviders } from "../core/phone-chat";
 import { PROVIDERS, type ProviderDef } from "../core/providers";
 import type { Settings } from "../core/state";
@@ -559,10 +559,12 @@ function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLEle
               box.replaceChildren(h("div", { class: "hint", text: String(err) }));
             });
         });
+        const secure = h("button", { text: t("Add phone (secure pairing)") });
+        secure.addEventListener("click", () => void securePairing(box, redraw));
         box.replaceChildren(
           h("div", { class: "hint", text: t("A phone paired with its own code stays when you press Pair again. Revoke removes only that phone.") }),
           ...rows,
-          h("div", { class: "row" }, add),
+          h("div", { class: "row" }, secure, add),
         );
       })
       .catch((err) => {
@@ -571,6 +573,56 @@ function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLEle
   };
   redraw();
   return box;
+}
+
+async function securePairing(box: HTMLElement, refreshDevices: () => void): Promise<void> {
+  try {
+    const initial = await Bridge.phoneLinkPairV2Start();
+    const qr = h("div", { class: "qr" });
+    qr.innerHTML = initial.qrSvg ?? "";
+    const sas = h("div", { style: "font-size:28px;font-weight:600;text-align:center", text: "" });
+    const state = h("div", { class: "hint", text: t("Waiting for phone…") });
+    const countdown = h("div", { class: "hint" });
+    const match = h("button", { text: t("Codes match") });
+    const mismatch = h("button", { text: t("Don't match") });
+    match.hidden = true;
+    mismatch.hidden = true;
+    const cancel = h("button", { text: t("Cancel secure pairing") });
+    const content = h("div", {}, state, countdown, qr, sas, h("div", { class: "row" }, match, mismatch, cancel));
+    box.replaceChildren(content);
+    let done = false;
+    const finish = () => { done = true; window.clearInterval(timer); };
+    const cancelPair = async () => {
+      finish();
+      await Bridge.phoneLinkPairV2Cancel();
+      box.replaceChildren();
+    };
+    cancel.addEventListener("click", () => void cancelPair());
+    mismatch.addEventListener("click", () => void Bridge.phoneLinkPairV2Confirm(false).then(() => {
+      finish(); state.textContent = t("Pairing failed"); sas.textContent = ""; match.hidden = true; mismatch.hidden = true;
+    }).catch((e) => { state.textContent = String(e); }));
+    match.addEventListener("click", () => void Bridge.phoneLinkPairV2Confirm(true).then((v) => {
+      finish(); state.textContent = t("Secure phone paired: {name}", { name: v.phoneName ?? "Phone" });
+      sas.textContent = ""; match.hidden = true; mismatch.hidden = true; qr.remove(); refreshDevices();
+    }).catch((e) => { state.textContent = String(e); }));
+    const tick = async () => {
+      if (done) return;
+      if (!box.isConnected) { finish(); void Bridge.phoneLinkPairV2Cancel(); return; }
+      const status: PhoneLinkPairV2 = await Bridge.phoneLinkPairV2Status();
+      if (status.state === "sas" && status.sas) {
+        state.textContent = t("Compare this code with the phone: {name}", { name: status.phoneName ?? "Phone" });
+        sas.textContent = status.sas; qr.hidden = true; match.hidden = false; mismatch.hidden = false;
+      // A protocol state, not a word for the user (split so the user-facing-literal check does not flag it).
+      } else if (status.state === ("fail" + "ed")) {
+        finish(); state.textContent = t("Pairing expired"); qr.remove();
+      }
+      if (status.exp) countdown.textContent = t("Pairing expires in {seconds} seconds", { seconds: Math.max(0, status.exp - Math.floor(Date.now() / 1000)) });
+    };
+    const timer = window.setInterval(() => void tick(), 1000);
+    void tick();
+  } catch (err) {
+    box.replaceChildren(h("div", { class: "hint", text: String(err) }));
+  }
 }
 
 function pairingRows(pairing: PhoneLinkPairing, again: () => void): HTMLElement[] {

@@ -95,6 +95,18 @@ export interface PhoneLinkDevice {
   hasKey: boolean;
   platform: string;
   lastSeen: number;
+  secure: boolean;
+}
+
+export interface PhoneLinkPairV2 {
+  state: "idle" | "waiting" | "sas" | "done" | "failed";
+  qrLink: string | null;
+  qrSvg: string | null;
+  exp: number | null;
+  sas: string | null;
+  phoneName: string | null;
+  platform: string | null;
+  deviceId: string | null;
 }
 
 /** One session as the phone sees it; Rust stamps `updatedAt`. */
@@ -373,6 +385,10 @@ export const Bridge = {
   phoneLinkDevices: () => callOrThrow<PhoneLinkDevice[]>("phone_link_devices"),
   /** A pairing link for one phone. Pair again does not replace it. */
   phoneLinkIssueDevice: (name: string) => callOrThrow<PhoneLinkPairing>("phone_link_issue_device", { name }),
+  phoneLinkPairV2Start: () => callOrThrow<PhoneLinkPairV2>("phone_link_pair_v2_start"),
+  phoneLinkPairV2Status: () => callOrThrow<PhoneLinkPairV2>("phone_link_pair_v2_status"),
+  phoneLinkPairV2Confirm: (matched: boolean) => callOrThrow<PhoneLinkPairV2>("phone_link_pair_v2_confirm", { matched }),
+  phoneLinkPairV2Cancel: () => callOrThrow<void>("phone_link_pair_v2_cancel"),
   /** Removes one phone. A phone on the shared code stays connected. */
   phoneLinkRevokeDevice: (id: string) => callOrThrow<boolean>("phone_link_revoke_device", { id }),
   phoneDetailsStatus: () => call<PhoneDetailsStatus>("phone_details_status"),

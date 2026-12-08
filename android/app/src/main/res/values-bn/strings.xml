@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · সাম্প্রতিক সিদ্ধান্ত</string>
     <string name="mute_agents">কোনো এজেন্টের নোটিশ নীরব করুন</string>
     <string name="mute_agents_hint">আপনার বাছাই করা এজেন্টদের শেষ, ব্যর্থ ও সীমার নোটিশ নীরব থাকে। অনুরোধ ও প্রশ্ন সবসময় পৌঁছায়।</string>
+    <string name="pair_v2_waiting">Waiting for your computer…</string>
+    <string name="pair_v2_check">Check that this code is the same as on your computer</string>
+    <string name="pair_v2_match">Codes match</string>
+    <string name="pair_v2_mismatch">They don\'t match</string>
+    <string name="pair_v2_complete">Pairing complete</string>
+    <string name="pair_v2_failed">Pairing failed</string>
+    <string name="pair_v2_computer">Computer</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d টি অপেক্ষায়</item>
         <item quantity="other">%1$d টি অপেক্ষায়</item>

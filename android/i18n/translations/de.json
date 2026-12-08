@@ -458,7 +458,14 @@
     "history_export": "Als Text exportieren",
     "history_export_header": "JichoBot · letzte Entscheidungen",
     "mute_agents": "Benachrichtigungen eines Agenten stummschalten",
-    "mute_agents_hint": "Fertig-, Fehler- und Limitmeldungen der ausgewählten Agenten bleiben stumm. Anfragen und Fragen kommen immer an."
+    "mute_agents_hint": "Fertig-, Fehler- und Limitmeldungen der ausgewählten Agenten bleiben stumm. Anfragen und Fragen kommen immer an.",
+    "pair_v2_waiting": "Waiting for your computer…",
+    "pair_v2_check": "Check that this code is the same as on your computer",
+    "pair_v2_match": "Codes match",
+    "pair_v2_mismatch": "They don't match",
+    "pair_v2_complete": "Pairing complete",
+    "pair_v2_failed": "Pairing failed",
+    "pair_v2_computer": "Computer"
   },
   "plurals": {
     "widget_n_waiting": {

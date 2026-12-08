@@ -98,6 +98,19 @@ class AppModel(private val context: Context) : LinkListener {
     /** Questions Claude Code asks that this phone may answer (only with the `answers` capability); kept in memory, never written. */
     var questions by mutableStateOf<List<QuestionRequest>>(emptyList()); private set
     var message by mutableStateOf<String?>(null)
+    var pairingV2 by mutableStateOf<org.jichobot.android.link.PairingV2Enrollment.Snapshot?>(null); private set
+    private val pairingV2Store = AndroidPairingV2Store(context)
+    @Volatile private var enrollment: org.jichobot.android.link.PairingV2Enrollment? = null
+    private val enrollmentTick = object : Runnable {
+        override fun run() {
+            val active = enrollment ?: return
+            active.tick(); main.post { pairingV2 = active.snapshot }
+            if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.FAILED) {
+                main.post { (link as? LinkClient)?.stop(); link = null; store.clearPairing() }
+            }
+            if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.WAITING || active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.SAS) main.postDelayed(this, 1000)
+        }
+    }
 
     // ── Finding the computer again when its address changed (docs/ANDROID_LINK.md, "Finding the computer") ──
     /** What the search for the computer is doing, for the status line and the hint. */
@@ -506,6 +519,19 @@ class AppModel(private val context: Context) : LinkListener {
     fun pair(text: String): Boolean {
         val p = PairingPayload.parse(text)
         if (p == null) { message = context.getString(R.string.msg_bad_link); return false }
+        if (p.v2 != null) {
+            runCatching {
+                org.jichobot.android.link.ApprovalKeysV2.ensure(org.jichobot.android.link.ApprovalKeysV2.STRONG)
+                org.jichobot.android.link.ApprovalKeysV2.ensure(org.jichobot.android.link.ApprovalKeysV2.LOW)
+                val strong = org.jichobot.android.link.ApprovalsV2.base64Url(org.jichobot.android.link.ApprovalKeysV2.publicPoint(org.jichobot.android.link.ApprovalKeysV2.STRONG))
+                val low = org.jichobot.android.link.ApprovalsV2.base64Url(org.jichobot.android.link.ApprovalKeysV2.publicPoint(org.jichobot.android.link.ApprovalKeysV2.LOW))
+                enrollment = org.jichobot.android.link.PairingV2Enrollment(p,
+                    java.util.Base64.getUrlDecoder().decode(strong), java.util.Base64.getUrlDecoder().decode(low), Build.MODEL ?: "Android", pairingV2Store,
+                    forgetV1Pairing = { store.clearPairing() })
+                main.post { pairingV2 = enrollment?.snapshot }
+                main.postDelayed(enrollmentTick, 1000)
+            }.onFailure { message = it.message ?: "pairing setup failed"; return false }
+        }
         if (!isPaired) {
             stopLink()
             store.savePairing(p)
@@ -696,6 +722,9 @@ class AppModel(private val context: Context) : LinkListener {
     fun unpair() {
         org.jichobot.android.push.JichoMessagingService.unregister(context)
         AndroidPairingV2Store(context).clear()
+        pairingV2Store.clear()
+        pairingV2 = null
+        enrollment = null
         stopLink()
         store.clearPairing()
         LinkService.stop(context)
@@ -793,7 +822,33 @@ class AppModel(private val context: Context) : LinkListener {
     }
 
     override fun onWelcome(desktopName: String, os: String) {
+        enrollment?.let { active ->
+            val hello = active.onV1Welcome()
+            if (hello != null) (link as? LinkClient)?.sendRawLine(hello)
+            main.post { pairingV2 = active.snapshot }
+        }
         main.post { if (mode != Mode.DEMO && desktopName.isNotBlank()) this.desktopName = desktopName }
+    }
+
+    override fun onRawLine(line: String) {
+        val active = enrollment
+        if (active != null && active.snapshot.state != org.jichobot.android.link.PairingV2Enrollment.State.DONE && active.snapshot.state != org.jichobot.android.link.PairingV2Enrollment.State.FAILED) {
+            active.onServerLine(line)
+            main.post {
+                pairingV2 = active.snapshot
+                if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.FAILED) { (link as? LinkClient)?.stop(); link = null; store.clearPairing() }
+                if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.DONE) registerPush()
+            }
+        }
+    }
+
+    fun pairingCodesMatch() { enrollment?.codesMatch(); pairingV2 = enrollment?.snapshot; if (enrollment?.snapshot?.state == org.jichobot.android.link.PairingV2Enrollment.State.DONE) registerPush() }
+    fun pairingCancel() { enrollment?.cancel(); pairingV2 = enrollment?.snapshot; (link as? LinkClient)?.stop(); link = null; store.clearPairing() }
+    private fun registerPush() {
+        org.jichobot.android.push.JichoMessagingService.register(context)
+    }
+    private fun pushUnregister() {
+        org.jichobot.android.push.JichoMessagingService.unregister(context)
     }
 
     override fun onDeviceCredential(token: String) {

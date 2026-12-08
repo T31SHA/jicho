@@ -35,6 +35,7 @@ interface LinkListener {
     fun onCaps(caps: Set<String>) {}
     fun onSessions(sessions: List<SessionInfo>) {}
     fun onApproval(request: ApprovalRequest) {}
+    fun onRawLine(line: String) {}
     fun onApprovalResolved(fingerprint: String) {}
     /** A question to answer (only with the `answers` capability). It is removed by [onApprovalResolved] with the same fingerprint. */
     fun onQuestion(request: QuestionRequest) {}
@@ -191,6 +192,14 @@ class LinkClient(
 
     /** Try again now instead of waiting out the backoff: the network changed, or a new address was found. */
     override fun retryNow() { wake.release() }
+    fun sendRawLine(line: String): Boolean {
+        val w = writer ?: return false
+        if (out == null || line.length > Protocol.MAX_LINE_BYTES) return false
+        return try {
+            w.execute { try { synchronized(writeLock) { out?.write((line + "\n").toByteArray(Charsets.UTF_8)); out?.flush() } } catch (_: Exception) {} }
+            true
+        } catch (_: java.util.concurrent.RejectedExecutionException) { false }
+    }
 
     override fun checkNow() {
         if (!running) return
@@ -351,6 +360,7 @@ class LinkClient(
         while (running) {
             val line = readLine(input) ?: return
             lastInboundMs = clockMs()
+            listener.onRawLine(line)
             val msg = Wire.decodeServer(line) ?: continue
             if (first) { first = false; onFirstMessage() }
             when (msg) {

@@ -465,6 +465,13 @@ internal object TextIds {
         "history_export_header" to R.string.history_export_header,
         "mute_agents" to R.string.mute_agents,
         "mute_agents_hint" to R.string.mute_agents_hint,
+        "pair_v2_waiting" to R.string.pair_v2_waiting,
+        "pair_v2_check" to R.string.pair_v2_check,
+        "pair_v2_match" to R.string.pair_v2_match,
+        "pair_v2_mismatch" to R.string.pair_v2_mismatch,
+        "pair_v2_complete" to R.string.pair_v2_complete,
+        "pair_v2_failed" to R.string.pair_v2_failed,
+        "pair_v2_computer" to R.string.pair_v2_computer,
     )
 
     val plurals: Map<String, Int> = mapOf(

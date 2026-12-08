@@ -6,7 +6,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./index";
-import { sealToken, unsealToken, sendFcm } from "./push";
+import { sealEndpoint, unsealEndpoint, sendUnifiedPush, validateEndpoint } from "./push";
 import {
   Bucket, MAX_FRAME, PEER_OFFLINE, PEER_ONLINE, RATE_BURST, RATE_PER_SECOND, SUBPROTOCOL,
   accessGeneration, joinVerifier, otherRole, parseJoinProof, parseRoomRequest,
@@ -147,8 +147,10 @@ export class Room extends DurableObject<Env> {
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; } catch { return new Response(null, { status: 400 }); }
     if (path === "/push/register") {
-      if (body.platform !== "android" || typeof body.token !== "string" || !body.token || body.token.length > 4096 || !this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
-      await this.ctx.storage.put(`push:${body.device_id as string}`, { platform: "android", token: await sealToken(this.env.PUSH_SEAL_KEY, body.token) });
+      const endpoint = body.endpoint ?? body.token;
+      if (body.platform !== "android" || !validateEndpoint(endpoint)) return new Response(null, { status: 400 });
+      if (!this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
+      await this.ctx.storage.put(`push:${body.device_id as string}`, { platform: "android", endpoint: await sealEndpoint(this.env.PUSH_SEAL_KEY, endpoint) });
       return new Response(null, { status: 204 });
     }
     if (path === "/push/unregister") {
@@ -156,20 +158,21 @@ export class Room extends DurableObject<Env> {
       return new Response(null, { status: 204 });
     }
     if (path !== "/push/send" || typeof body.id !== "string" || body.id.length > 64 || typeof body.ciphertext !== "string" || body.ciphertext.length > 3000 || !/^[A-Za-z0-9_-]+$/.test(body.ciphertext)) return new Response(null, { status: 400 });
-    if (!this.env.FCM_SERVICE_ACCOUNT || !this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
+    if (!this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
     const now = Date.now();
     while (this.pushSends.length && now - this.pushSends[0] >= 60_000) this.pushSends.shift();
     if (this.pushSends.length >= 60) return new Response(null, { status: 429 });
     this.pushSends.push(now);
     const key = `push:${body.device_id as string}`;
-    const saved = await this.ctx.storage.get<{ platform: string; token: string }>(key);
+    const saved = await this.ctx.storage.get<{ platform: string; endpoint?: string; token?: string }>(key);
     if (!saved) return new Response(null, { status: 404 });
-    let token: string;
-    // A token sealed under an older PUSH_SEAL_KEY cannot be opened: forget it; the phone registers again.
-    try { token = await unsealToken(this.env.PUSH_SEAL_KEY, saved.token); }
+    let endpoint: string;
+    // A destination sealed under an older PUSH_SEAL_KEY cannot be opened: forget it; the phone registers again.
+    try { endpoint = await unsealEndpoint(this.env.PUSH_SEAL_KEY, saved.endpoint ?? saved.token ?? ""); }
     catch { await this.ctx.storage.delete(key); return new Response(null, { status: 404 }); }
+    if (!validateEndpoint(endpoint)) { await this.ctx.storage.delete(key); return new Response(null, { status: 404 }); }
     let sent: "unregistered" | "sent";
-    try { sent = await sendFcm(this.env.FCM_SERVICE_ACCOUNT, token, body.id, body.ciphertext); }
+    try { sent = await sendUnifiedPush(endpoint, body.id, body.ciphertext); }
     catch { return new Response(null, { status: 503 }); }
     if (sent === "unregistered") { await this.ctx.storage.delete(key); return new Response(null, { status: 404 }); }
     return new Response(null, { status: 202 });

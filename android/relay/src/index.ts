@@ -14,8 +14,6 @@ export interface Env {
   ROOM: DurableObjectNamespace;
   /** Set with `wrangler secret put ACCESS_KEY`. Never in git. Unset: every room request is refused (fail closed). */
   ACCESS_KEY?: string;
-  /** FCM service account JSON, configured with `wrangler secret put FCM_SERVICE_ACCOUNT`. */
-  FCM_SERVICE_ACCOUNT?: string;
   /** Base64 encoded 32-byte AES key, configured with `wrangler secret put PUSH_SEAL_KEY`. */
   PUSH_SEAL_KEY?: string;
   /** Optional Workers Rate Limiting binding: new connections per source address. */
@@ -61,7 +59,7 @@ async function handlePush(request: Request, env: Env, path: string): Promise<Res
   try { body = JSON.parse(raw); } catch { return empty(400); }
   if (typeof body.room !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(body.room) || typeof body.device_id !== "string" || !body.device_id || body.device_id.length > 64) return empty(400);
   const id = env.ROOM.idFromName(body.room);
-  if (path === "/push/register" && (typeof body.token !== "string" || body.token.length > 4096 || body.platform !== "android")) return empty(400);
+  if (path === "/push/register" && (typeof (body.endpoint ?? body.token) !== "string" || body.platform !== "android")) return empty(400);
   if (path === "/push/send" && (typeof body.id !== "string" || body.id.length > 64 || typeof body.ciphertext !== "string" || body.ciphertext.length > 3000)) return empty(400);
   return env.ROOM.get(id).fetch(new Request(`https://room.invalid${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: raw }));
 }

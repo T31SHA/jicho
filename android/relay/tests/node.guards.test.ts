@@ -13,8 +13,8 @@ describe("source guards", () => {
         expect(code.includes(forbidden), `${file} uses ${forbidden}`).toBe(false);
       }
       if (file === "push.ts") {
-        expect(code).toContain("oauth2.googleapis.com/token");
-        expect(code).toContain('https://fcm.googleapis.com/v1/projects/');
+        expect(code).toContain('"content-type": "application/octet-stream"');
+        expect(code).toContain('redirect: "manual"');
       } else expect(code).not.toMatch(/fetch\([`"']https?:/);
       if (file === "room.ts") expect(code).toMatch(/storage\.(put|delete|setAlarm)/);
       else expect(code).not.toMatch(/storage\.(put|delete|setAlarm)/);

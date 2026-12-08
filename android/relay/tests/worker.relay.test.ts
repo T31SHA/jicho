@@ -142,7 +142,7 @@ describe("Worker only", () => {
   it("rejects unsafe endpoints at registration and send, and aborts sends after ten seconds", async () => {
     const room = randomRoom();
     mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-    for (const endpoint of ["http://push.example.test/e", "file:///tmp/x", "https://user:pass@push.example.test/e", "https://push.example.test/e#frag", "https://127.0.0.1/e", "https://10.1.2.3/e", "https://100.64.0.1/e", "https://[::1]/e", "https://[::ffff:127.0.0.1]/e", "https://[::ffff:8.8.8.8]/e", "https://printer.local/e", "https://x.internal/e", "https://localhost/e", `https://push.example.test/${"x".repeat(2050)}`]) {
+    for (const endpoint of ["http://push.example.test/e", "file:///tmp/x", "https://user:pass@push.example.test/e", "https://@push.example.test/e", "https://push.example.test/e#frag", "https://push.example.test/e#", "https://127.0.0.1/e", "https://2130706433/e", "https://0x7f.1/e", "https://10.1.2.3/e", "https://100.64.0.1/e", "https://[::1]/e", "https://[::7f00:1]/e", "https://[::ffff:127.0.0.1]/e", "https://[::ffff:0808:0808]/e", "https://[fc00::7]/e", "https://[fe80::1]/e", "https://printer.local/e", "https://x.internal/e", "https://localhost./e", `https://push.example.test/${"x".repeat(2050)}`]) {
       expect((await pushRequest("/push/register", pushBody(room, { platform: "android", endpoint }))).status, endpoint).toBe(400);
     }
     const storedEndpoint = await sealEndpoint(mutableEnv.PUSH_SEAL_KEY as string, "http://127.0.0.1/private");

@@ -7,6 +7,8 @@
 pub mod approvals;
 pub mod events;
 pub mod ingest;
+pub mod policy;
+pub mod providers;
 
 pub use approvals::{ApprovalEngine, ApprovalReq, RejectReason, Resolution, Risk, Scope};
 pub use events::{decay, reduce, Kind, Phase};

@@ -1,0 +1,32 @@
+name: Network guard
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch Rust dependencies before network is denied
+        working-directory: windows
+        run: cargo fetch --locked
+      - name: Install Node dependencies before network is denied
+        working-directory: windows
+        run: npm ci
+      - name: Check source host allowlist
+        run: python3 scripts/check-network-allowlist.py
+      - name: Run offline suites behind the deny proxy
+        run: bash scripts/run-tests-behind-deny-proxy.sh

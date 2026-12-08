@@ -1,0 +1,5 @@
+{"hook_event_name":"SessionStart","session_id":"grok_build-session-1","cwd":"/work/demo"}
+{"hook_event_name":"UserPromptSubmit","session_id":"grok_build-session-1","cwd":"/work/demo","prompt":"Add a short greeting to the README."}
+{"hook_event_name":"PermissionRequest","session_id":"grok_build-session-1","cwd":"/work/demo","tool_name":"Edit","tool_input":{"file_path":"README.md"}}
+{"hook_event_name":"PreToolUse","session_id":"grok_build-session-1","cwd":"/work/demo","tool_name":"Edit","tool_input":{"file_path":"README.md","new_string":"Hello!"}}
+{"hook_event_name":"Stop","session_id":"grok_build-session-1","cwd":"/work/demo"}

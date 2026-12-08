@@ -1,6 +1,7 @@
 package org.jichobot.android
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,10 +81,12 @@ class ScanScreenTest {
         }
     }
 
-    @Test fun theNewLibrariesAreCameraXAndZxingCoreOnly_noPlayServicesNoMlKit() {
+    @Test fun theNewLibrariesAreCameraXZxingAndUnifiedPush_noGoogleServicesNoMlKit() {
         val g = file("build.gradle.kts")
         assertTrue(g.contains("androidx.camera:camera-core") && g.contains("com.google.zxing:core:"))
-        for (bad in listOf("com.google.android.gms", "play-services", "mlkit", "firebase", "admob", "billingclient", "crashlytics", "camera-mlkit")) {
+        assertTrue(g.contains("org.unifiedpush.android:connector:3.3.6"))
+        assertEquals(1, g.lines().count { it.contains("org.unifiedpush") })
+        for (bad in listOf("com.google.android.gms", "play-services", "gms", "mlkit", "firebase", "admob", "billingclient", "crashlytics", "camera-mlkit")) {
             assertFalse("build.gradle.kts must not mention $bad", g.contains(bad, ignoreCase = true))
         }
         assertTrue(File("../../.github/workflows/phone-link.yml").readText().contains("mlkit"))

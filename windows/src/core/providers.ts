@@ -6,7 +6,7 @@ import type { Settings } from "./state";
 import { N_ } from "../i18n/i18n";
 
 export type ProviderId =
-  | "anthropic" | "openai" | "google" | "openrouter"
+  | "anthropic" | "openai" | "google" | "openrouter" | "deepseek" | "qwen" | "moonshot" | "mistral" | "xai"
   | "ollama" | "lmstudio" | "custom"
   | "cursor" | "copilot";
 
@@ -29,6 +29,11 @@ export const PROVIDERS: readonly ProviderDef[] = [
   { id: "google", name: "Google", accent: "#4285F4", key: "google-api-key", urlField: null, defaultModel: "gemini-2.0-flash", prefer: "flash" },
   { id: "openai", name: "OpenAI", accent: "#10A37F", key: "openai-api-key", urlField: null, defaultModel: "gpt-4o", prefer: "mini" },
   { id: "openrouter", name: "OpenRouter", accent: "#6467F2", key: "openrouter-api-key", urlField: null, defaultModel: "openrouter/auto", prefer: null },
+  { id: "deepseek", name: "DeepSeek", accent: "#4D6BFE", key: "deepseek-api-key", urlField: null, defaultModel: "deepseek-chat", prefer: null },
+  { id: "qwen", name: "Qwen (DashScope)", accent: "#615CED", key: "dashscope-api-key", urlField: null, defaultModel: "qwen-plus", prefer: null },
+  { id: "moonshot", name: "Kimi (Moonshot)", accent: "#F5A623", key: "moonshot-api-key", urlField: null, defaultModel: "kimi-k2-0711-preview", prefer: null },
+  { id: "mistral", name: "Mistral", accent: "#F7A600", key: "mistral-api-key", urlField: null, defaultModel: "mistral-large-latest", prefer: null },
+  { id: "xai", name: "xAI", accent: "#111111", key: "xai-api-key", urlField: null, defaultModel: "grok-4", prefer: null },
   { id: "ollama", name: "Ollama", accent: "#FACC15", key: null, urlField: "ollamaUrl", defaultModel: "", prefer: null },
   { id: "lmstudio", name: "LM Studio", accent: "#A3E635", key: null, urlField: "lmstudioUrl", defaultModel: "", prefer: null },
   { id: "custom", name: N_("Custom server"), accent: "#C0C4CC", key: null, urlField: "customUrl", defaultModel: "", prefer: null },

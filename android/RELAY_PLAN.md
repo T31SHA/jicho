@@ -1,4 +1,4 @@
-# Relay plan: JichoBot for Android away from home Wi-Fi (PROPOSAL, nothing is built)
+# Relay plan: JichoBot for Android away from home Wi-Fi
 
 Status: **approved by the user on 2026-10-10**, with the decisions and two additions below. Implementation goes stage by stage
 (R0 first); the user is told the commit id after each stage. Nothing is deployed, published or sent to Louis, and Louis's
@@ -8,7 +8,7 @@ Status: **approved by the user on 2026-10-10**, with the decisions and two addit
 
 - **D1 yes** (`tokio-tungstenite` on the PC). **D2 yes**: in-house WebSocket client on Android, with tests for framing, masking,
   fragmentation, oversized frames and a malformed-input fuzz test; **OkHttp stays the fallback**. **D3 yes** (no forward secrecy
-  for now). **D4 yes** (one phone per room). **D5 yes** (`android/relay/`). **D6 yes** (no FCM for now). **D7 yes** (pad to 128).
+  for now). **D4 yes** (one phone per room). **D5 yes** (`android/relay/`). **D6 yes** (UnifiedPush with a user-selected distributor). **D7 yes** (pad to 128).
   **D8 yes** (join proof in memory only).
 - **Addition 1, deploy-time access key.** The relay creates or joins rooms only for requests carrying a random 256-bit access key
   the user sets at deploy time as a Worker secret (`wrangler secret put ACCESS_KEY`, never in git). The PC setting and the
@@ -200,16 +200,12 @@ The relay transport lives inside the same service. Design:
 - **Doze:** I do not know for certain how Doze treats network access for a `specialUse` foreground service on the A12s
   (Android 13). It is the biggest unknown of this plan. The staging test (screen off, phone still, 30+ minutes, mobile data)
   answers it. If the connection is cut, the first fixes are the standard ones (battery-optimisation exemption, shown to the
-  user with the exact setting); the next is FCM as a wake-up signal (below).
+  user with the exact setting); UnifiedPush can provide an optional wake-up path through a user-selected distributor.
 - **Reconnect:** exponential backoff from 1 s to 60 s with jitter, reset on success; immediate retry when the network
   changes (`NetworkWatch` exists); no retry loop while the phone has no network or the user disconnected.
-- **FCM, and why not now.** FCM would wake the phone reliably in Doze, but it needs Google Play services and a Firebase
-  project, the `google-services` plugin and `firebase-messaging` (a large closed-source dependency and a Google account in
-  the chain), would not work on phones without Google services, and a relay would then need a server credential (a secret to
-  guard). That is against "no third-party dependencies", against the "free of built-in third-party endpoints" goal, and
-  against the project's no-Play-services rule (the QR scanner was built without it for the same reason). So: **not now.**
-  If the Doze test shows the foreground service is not enough, I would propose FCM as an optional later stage carrying an empty
-  "wake up" signal only (no content: the phone then opens the WebSocket and gets everything E2E), decided with you after the data.
+- **Push:** the app uses the UnifiedPush connector and the distributor selected on the phone. The relay sends only the small
+  sealed approval envelope to the registered endpoint; `PUSH_SEAL_KEY` protects the endpoint at rest. This avoids a provider
+  account and works with distributors such as ntfy. Doze behavior and delivery depend on the selected distributor.
 - Notifications, the island and the biometric Allow are untouched: they react to the same `LinkListener` events.
 
 ## 8. Cost, hosting and limits
@@ -309,7 +305,7 @@ Each stage is a small series of commits with tests, "Phone link" CI green, `Co-A
   Android below API 33).
 - **D4, one phone per room** in v1 of the relay (recommended); more phones = more pairings.
 - **D5, location:** `android/relay/` (recommended, so Louis's `relay/` is never touched) versus a new top-level folder.
-- **D6, FCM:** not now, revisit after the Doze test (recommended).
+- **D6, push:** UnifiedPush and a user-selected distributor (chosen).
 - **D7, size padding to 128 bytes** (recommended; costs a few bytes per frame).
 - **D8, join proof held in memory only,** with the squatting trade-off in section 6 (recommended), versus persisting a verifier.
 

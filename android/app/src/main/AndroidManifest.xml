@@ -71,6 +71,10 @@
                 android:value="Keeps a private, user-initiated connection to the user's own computer so agent approval requests arrive as notifications." />
         </service>
 
+        <service android:name=".push.JichoMessagingService" android:exported="false">
+            <intent-filter><action android:name="org.unifiedpush.android.connector.PUSH_EVENT" /></intent-filter>
+        </service>
+
         <receiver android:name=".app.ActionReceiver" android:exported="false" />
 
         <!-- The home-screen widget: a short summary, updated by the app when something changes (no timer). -->

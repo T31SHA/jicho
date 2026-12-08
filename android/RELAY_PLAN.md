@@ -200,16 +200,12 @@ The relay transport lives inside the same service. Design:
 - **Doze:** I do not know for certain how Doze treats network access for a `specialUse` foreground service on the A12s
   (Android 13). It is the biggest unknown of this plan. The staging test (screen off, phone still, 30+ minutes, mobile data)
   answers it. If the connection is cut, the first fixes are the standard ones (battery-optimisation exemption, shown to the
-  user with the exact setting); the next is FCM as a wake-up signal (below).
+  user with the exact setting); UnifiedPush can provide an optional wake-up path through a user-selected distributor.
 - **Reconnect:** exponential backoff from 1 s to 60 s with jitter, reset on success; immediate retry when the network
   changes (`NetworkWatch` exists); no retry loop while the phone has no network or the user disconnected.
-- **FCM, and why not now.** FCM would wake the phone reliably in Doze, but it needs Google Play services and a Firebase
-  project, the `google-services` plugin and `firebase-messaging` (a large closed-source dependency and a Google account in
-  the chain), would not work on phones without Google services, and a relay would then need a server credential (a secret to
-  guard). That is against "no third-party dependencies", against the "free of built-in third-party endpoints" goal, and
-  against the project's no-Play-services rule (the QR scanner was built without it for the same reason). So: **not now.**
-  If the Doze test shows the foreground service is not enough, I would propose FCM as an optional later stage carrying an empty
-  "wake up" signal only (no content: the phone then opens the WebSocket and gets everything E2E), decided with you after the data.
+- **Push:** the app uses the UnifiedPush connector and the distributor selected on the phone. The relay sends only the small
+  sealed approval envelope to the registered endpoint; `PUSH_SEAL_KEY` protects the endpoint at rest. This avoids a provider
+  account and works with distributors such as ntfy. Doze behavior and delivery depend on the selected distributor.
 - Notifications, the island and the biometric Allow are untouched: they react to the same `LinkListener` events.
 
 ## 8. Cost, hosting and limits

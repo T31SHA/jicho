@@ -688,6 +688,8 @@ class AppModel(private val context: Context) : LinkListener {
 
     /** Forgets the desktop: closes the link and deletes the stored secret. */
     fun unpair() {
+        org.jichobot.android.push.JichoMessagingService.unregister(context)
+        AndroidPairingV2Store(context).clear()
         stopLink()
         store.clearPairing()
         LinkService.stop(context)

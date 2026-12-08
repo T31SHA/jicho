@@ -15,7 +15,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Stores enrollment metadata and K_dev in one AES-GCM blob protected by a non-exportable Keystore key. */
 class AndroidPairingV2Store(context: Context) : PairingV2Store {
-    private val prefs = context.getSharedPreferences("jichobot_pairing_v2", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("jichobot_pairing_v2", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -31,7 +32,10 @@ class AndroidPairingV2Store(context: Context) : PairingV2Store {
             .put("relay_url", device.relayUrl).put("room", device.room).put("access_info", device.accessInfo)
             .put("k_dev", Base64.encodeToString(device.kDev, Base64.NO_WRAP))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        prefs.edit().putString(PREF, Base64.encodeToString(cipher.iv + cipher.doFinal(json.toString().toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)).commit()
+        val saved = prefs.edit().putString(PREF, Base64.encodeToString(cipher.iv + cipher.doFinal(json.toString().toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)).commit()
+        if (saved && device.relayUrl != null && device.room != null && device.accessInfo != null) {
+            org.jichobot.android.push.JichoMessagingService.register(appContext)
+        }
     }
     @Synchronized override fun load(): EnrolledDevice? = runCatching {
         val blob = Base64.decode(prefs.getString(PREF, null) ?: return null, Base64.NO_WRAP)

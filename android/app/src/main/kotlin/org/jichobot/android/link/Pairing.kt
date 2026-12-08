@@ -37,7 +37,7 @@ data class PairingPayload(
             if (uri.scheme != "jichobot" || uri.host != "pair") return null
             val pairs = (uri.rawQuery ?: return null).split("&").map {
                 val i = it.indexOf('=')
-                require(i > 0)
+                if (i <= 0) return null
                 it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
             }
             if (pairs.map { it.first }.toSet().size != pairs.size) return null

@@ -618,16 +618,22 @@ const CHAT_STRINGS = {
 };
 
 interface CloudDef {
-  id: "google" | "openai" | "openrouter";
+  id: "google" | "openai" | "openrouter" | "deepseek" | "qwen" | "moonshot" | "mistral" | "xai";
   name: string;
   placeholder: string;
   where: string;
+  note?: string;
 }
 
 const CLOUD: CloudDef[] = [
   { id: "google", name: "Google AI", placeholder: "AIza…", where: "aistudio.google.com" },
   { id: "openai", name: "OpenAI", placeholder: "sk-…", where: "platform.openai.com" },
   { id: "openrouter", name: "OpenRouter", placeholder: "sk-or-…", where: "openrouter.ai/keys" },
+  { id: "deepseek", name: "DeepSeek", placeholder: "sk-…", where: "platform.deepseek.com" },
+  { id: "qwen", name: "Qwen (DashScope)", placeholder: "sk-…", where: "dashscope-intl.aliyuncs.com", note: "Pay-as-you-go DashScope API keys only. Coding Plan keys are not allowed; their terms restrict them to interactive coding tools." },
+  { id: "moonshot", name: "Kimi (Moonshot)", placeholder: "sk-…", where: "platform.moonshot.ai" },
+  { id: "mistral", name: "Mistral", placeholder: "…", where: "console.mistral.ai" },
+  { id: "xai", name: "xAI", placeholder: "xai-…", where: "console.x.ai" },
 ];
 
 function chatProvidersSection(
@@ -688,6 +694,7 @@ function chatProvidersSection(
         input, saveBtn, removeBtn, dotEl,
       ),
       h("div", { class: "hint", style: "margin:-4px 0 0 144px", text: t("Key from {site}", { site: def.where }) }),
+      ...(def.note ? [h("div", { class: "hint", style: "margin:-4px 0 0 144px", text: t(def.note) })] : []),
     );
   }
   return h(

@@ -15,12 +15,20 @@ pub struct Provider {
     pub base_url: Option<String>,
     pub protocol: String,
     pub credential_name: Option<String>,
+    pub notes: Option<String>,
     pub capabilities: Capabilities,
     pub models: Models,
     pub quirks: Option<Quirks>,
     pub cli: Option<Cli>,
     pub status: String,
     pub blocked_reason: Option<String>,
+    #[serde(default)]
+    pub price_per_mtok: Option<PricePerMtok>,
+}
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct PricePerMtok {
+    pub input: f64,
+    pub output: f64,
 }
 #[derive(Debug, Deserialize)]
 pub struct Capabilities {

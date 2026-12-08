@@ -550,11 +550,6 @@ fn summarize(app: &AppHandle, id: &str) {
     }
     taker.working.lock().unwrap().push(id.to_string());
     let _ = app.emit_to(crate::HUB_LABEL, "notes-changed", id);
-    let model = app
-        .try_state::<crate::Shared>()
-        .map(|s| s.settings.lock().unwrap().model.clone())
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| crate::claude::DEFAULT_MODEL.to_string());
     let mut transcript = plain_transcript(&note);
     if transcript.len() > 400_000 {
         let mut cut = 400_000;
@@ -565,12 +560,7 @@ fn summarize(app: &AppHandle, id: &str) {
     }
     let user = format!("<transcript>\n{transcript}\n</transcript>");
     let reply = tauri::async_runtime::block_on(async {
-        match crate::claude::complete(&model, builder::SUMMARY_INSTRUCTIONS, &user, 2048, Duration::from_secs(120)).await {
-            Ok(text) => Some(text),
-            Err(_) => crate::claude::complete(crate::flow::cleanup::MODEL, builder::SUMMARY_INSTRUCTIONS, &user, 2048, Duration::from_secs(120))
-                .await
-                .ok(),
-        }
+        crate::route::complete(jicho_core::routing::Feature::MeetingNotes, builder::SUMMARY_INSTRUCTIONS, &user, 2048, Duration::from_secs(120)).await.ok()
     });
     taker.working.lock().unwrap().retain(|w| w != id);
     let Some(reply) = reply else {

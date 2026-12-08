@@ -22,3 +22,6 @@ swiftc JichoBot/Sources/JichoBotKit/SignedDecision.swift tests/SignedDecisionTes
 
 swiftc JichoBot/Sources/Phone/PhoneSigningKey.swift tests/SecureEnclaveProbeTests.swift -o "$TEST_DIR/secure-enclave"
 "$TEST_DIR/secure-enclave"
+
+swiftc JichoBot/Sources/App/HashAudit.swift tests/HashAuditTests.swift -o "$TEST_DIR/hash-audit"
+"$TEST_DIR/hash-audit"

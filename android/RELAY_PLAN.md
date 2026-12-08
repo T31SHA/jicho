@@ -1,4 +1,4 @@
-# Relay plan: JichoBot for Android away from home Wi-Fi (PROPOSAL, nothing is built)
+# Relay plan: JichoBot for Android away from home Wi-Fi
 
 Status: **approved by the user on 2026-10-10**, with the decisions and two additions below. Implementation goes stage by stage
 (R0 first); the user is told the commit id after each stage. Nothing is deployed, published or sent to Louis, and Louis's
@@ -8,7 +8,7 @@ Status: **approved by the user on 2026-10-10**, with the decisions and two addit
 
 - **D1 yes** (`tokio-tungstenite` on the PC). **D2 yes**: in-house WebSocket client on Android, with tests for framing, masking,
   fragmentation, oversized frames and a malformed-input fuzz test; **OkHttp stays the fallback**. **D3 yes** (no forward secrecy
-  for now). **D4 yes** (one phone per room). **D5 yes** (`android/relay/`). **D6 yes** (no FCM for now). **D7 yes** (pad to 128).
+  for now). **D4 yes** (one phone per room). **D5 yes** (`android/relay/`). **D6 yes** (UnifiedPush with a user-selected distributor). **D7 yes** (pad to 128).
   **D8 yes** (join proof in memory only).
 - **Addition 1, deploy-time access key.** The relay creates or joins rooms only for requests carrying a random 256-bit access key
   the user sets at deploy time as a Worker secret (`wrangler secret put ACCESS_KEY`, never in git). The PC setting and the
@@ -305,7 +305,7 @@ Each stage is a small series of commits with tests, "Phone link" CI green, `Co-A
   Android below API 33).
 - **D4, one phone per room** in v1 of the relay (recommended); more phones = more pairings.
 - **D5, location:** `android/relay/` (recommended, so Louis's `relay/` is never touched) versus a new top-level folder.
-- **D6, FCM:** not now, revisit after the Doze test (recommended).
+- **D6, push:** UnifiedPush and a user-selected distributor (chosen).
 - **D7, size padding to 128 bytes** (recommended; costs a few bytes per frame).
 - **D8, join proof held in memory only,** with the squatting trade-off in section 6 (recommended), versus persisting a verifier.
 

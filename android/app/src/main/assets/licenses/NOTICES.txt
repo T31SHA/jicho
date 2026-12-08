@@ -18,6 +18,10 @@ The pairing QR code is read with ZXing Core 3.5.3 ("Zebra Crossing", https://git
 
 The user interface, the camera preview and the language runtime come from AndroidX (Jetpack Compose, Material 3, Activity, Lifecycle, CameraX), Copyright The Android Open Source Project, and the Kotlin standard library, Copyright JetBrains s.r.o. and Kotlin Programming Language contributors. They are licensed under the Apache License, Version 2.0, the full text of which is below. They are used unmodified.
 
+5. UnifiedPush Android connector 3.3.6
+
+Push registration and delivery use the UnifiedPush Android connector (https://github.com/UnifiedPush/android-connector), Copyright the UnifiedPush contributors, licensed under the Apache License, Version 2.0, the full text of which is below. Its bundled Tink cryptography dependency is also licensed under the Apache License, Version 2.0.
+
 No warranty: the software is provided "as is", as the licences below say.
 
 ------------------------------

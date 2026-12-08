@@ -82,6 +82,7 @@ polygon-rpc.com # JichoBot/Sources/App/PortfolioController.swift:775
 release-assets.githubusercontent.com # windows/src-tauri/src/update.rs:940
 resend.com # windows/src/island/island.ts:229
 rest.cosmos.directory # JichoBot/Sources/App/PortfolioController.swift:940
+room.invalid # android/relay/src/index.ts:66 (Durable Object stub URL; .invalid never resolves)
 rpc.mainnet.near.org # JichoBot/Sources/App/PortfolioController.swift:960
 s.whatsapp.net # windows/src-tauri/src/whatsapp/model.rs:132
 t31sha.github.io # JichoBot/Sources/Phone/AboutView.swift:112

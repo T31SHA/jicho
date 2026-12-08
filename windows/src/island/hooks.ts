@@ -185,6 +185,9 @@ interface HookPayload {
   v?: number;
   /** Phase from jicho-core. Present only on a v2 line. */
   jicho_phase?: string;
+  pid?: number;
+  ppid?: number;
+  exe?: string;
 }
 
 const PROJECT_ALIASES: Record<string, string> = {
@@ -690,6 +693,13 @@ function handleHook(island: Island, payload: HookPayload) {
   if (payload.v === 2 && typeof payload.jicho_phase === "string") {
     const task = State.tasks.find((t) => t.id === agentId);
     if (task) task.corePhase = payload.jicho_phase;
+  }
+  if (payload.v === 2) {
+    const task = State.tasks.find((t) => t.id === agentId);
+    if (task) {
+      if (typeof payload.pid === "number") task.pid = payload.pid;
+      if (typeof payload.exe === "string") task.exe = payload.exe;
+    }
   }
   State.notify();
 }

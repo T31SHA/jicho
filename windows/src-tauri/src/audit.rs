@@ -103,6 +103,47 @@ fn append_locked(path: &Path, source: &str, approval_id: &str, decision: &str, a
     Ok(())
 }
 
+/// Hidden `audit verify` on the app binary. Anything else starts the window.
+pub fn wants_verify(args: &[String]) -> bool {
+    args.len() == 2 && args[0] == "audit" && args[1] == "verify"
+}
+
+/// Checks only `path` (the Windows and Linux `audit.jsonl`). A changed or removed
+/// row names its line. A truncated tail still checks out: the tip is not stored elsewhere.
+pub fn verify_file(path: &Path) -> Result<String, String> {
+    let shown = path.display().to_string();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(format!(
+                "{shown}: this file is not there yet. audit verify checks only this file. A truncated tail is not detected."
+            ));
+        }
+        Err(err) => return Err(format!("{shown}: {err}. audit verify checks only this file.")),
+    };
+    match verify(&text) {
+        Ok(n) => Ok(format!(
+            "{shown}: {n} lines check out. audit verify checks only this file. A truncated tail is not detected."
+        )),
+        Err(err) => Err(format!("{shown}: {err}. audit verify checks only this file.")),
+    }
+}
+
+/// Prints the check of this computer's audit log and returns the process status.
+pub fn print_verify() -> i32 {
+    let path = path();
+    match verify_file(&path) {
+        Ok(msg) => {
+            println!("{msg}");
+            0
+        }
+        Err(msg) => {
+            eprintln!("{msg}");
+            1
+        }
+    }
+}
+
 /// How many lines check out. An empty file is a valid empty chain.
 pub fn verify(text: &str) -> Result<usize, String> {
     let mut prev = GENESIS;
@@ -111,7 +152,10 @@ pub fn verify(text: &str) -> Result<usize, String> {
         let stored: Stored = serde_json::from_str(&line).map_err(|_| format!("line {} is not a decision", index + 1))?;
         let stated_prev = decode_hex(&stored.prev).ok_or_else(|| format!("line {} has a bad previous hash", index + 1))?;
         if stated_prev != prev {
-            return Err(format!("line {} does not follow the one before it", index + 1));
+            return Err(format!(
+                "line {} does not follow the one before it: a row before it was removed or moved",
+                index + 1
+            ));
         }
         if stored.decision != "allow" && stored.decision != "deny" {
             return Err(format!("line {} is not allow or deny", index + 1));
@@ -303,5 +347,38 @@ mod tests {
         assert_eq!(fs::metadata(&full).unwrap().len(), (MAX_BYTES + 1) as u64);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&full);
+    }
+
+    #[test]
+    fn audit_verify_names_one_changed_row_a_deleted_row_and_a_truncated_tail() {
+        let path = temp();
+        append_at(&path, "island", "req-1", "allow", 1_000).unwrap();
+        append_at(&path, "island", "req-2", "deny", 2_000).unwrap();
+        append_at(&path, "phone", "req-3", "allow", 3_000).unwrap();
+        let lines: Vec<String> = fs::read_to_string(&path).unwrap().lines().map(|s| s.to_string()).collect();
+        assert_eq!(lines.len(), 3);
+
+        let changed = format!("{}\n{}\n{}\n", lines[0], lines[1].replacen("deny", "allow", 1), lines[2]);
+        fs::write(&path, &changed).unwrap();
+        let err = verify_file(&path).unwrap_err();
+        assert!(err.contains(&format!("{}", path.display())), "{err}");
+        assert!(err.contains("line 2 was changed"), "{err}");
+        assert!(err.contains("audit verify checks only this file"), "{err}");
+
+        let deleted = format!("{}\n{}\n", lines[0], lines[2]);
+        fs::write(&path, &deleted).unwrap();
+        let err = verify_file(&path).unwrap_err();
+        assert!(err.contains("line 2"), "{err}");
+        assert!(err.contains("removed or moved"), "{err}");
+
+        fs::write(&path, format!("{}\n", lines[0])).unwrap();
+        let ok = verify_file(&path).unwrap();
+        assert!(ok.contains("1 lines check out"), "{ok}");
+        assert!(ok.contains("A truncated tail is not detected"), "{ok}");
+        assert!(ok.contains(&format!("{}", path.display())), "{ok}");
+
+        assert!(!wants_verify(&["--autostart".into()]));
+        assert!(wants_verify(&["audit".into(), "verify".into()]));
+        let _ = fs::remove_file(&path);
     }
 }

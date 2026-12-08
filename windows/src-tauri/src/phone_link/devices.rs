@@ -31,6 +31,10 @@ struct Device {
     token: String,
     #[serde(default)]
     revoked: bool,
+    #[serde(default)]
+    v2_secret_present: bool,
+    #[serde(skip)]
+    v2_secret: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Default)]
@@ -57,6 +61,27 @@ pub struct DeviceView {
 }
 
 impl Registry {
+    pub fn push_targets(&self) -> Vec<PushTarget> {
+        self.devices.iter().filter(|d| !d.revoked).filter_map(|d| {
+            d.v2_secret.as_ref().filter(|_| d.v2_secret_present).map(|secret| PushTarget { device_id: d.id.clone(), device_secret: secret.clone(), pairing_token: d.token.clone() })
+        }).collect()
+    }
+
+    /// Installs a v2 device secret in memory. Call `set_v2_secret_keystore` to persist it.
+    pub fn set_v2_secret(&mut self, id: &str, secret: Vec<u8>) -> Result<(), String> {
+        if secret.len() != 32 { return Err("device secret must be 32 bytes".into()); }
+        let device = self.devices.iter_mut().find(|d| d.id == id && !d.revoked).ok_or("unknown phone")?;
+        device.v2_secret_present = true;
+        device.v2_secret = Some(secret);
+        Ok(())
+    }
+
+    pub fn set_v2_secret_keystore(&mut self, id: &str, secret: Vec<u8>, store: &dyn SecretStore) -> Result<(), String> {
+        if secret.len() != 32 { return Err("device secret must be 32 bytes".into()); }
+        store.set(&format!("phone-link-device-v2-{id}"), &b64_encode(&secret))?;
+        self.set_v2_secret(id, secret)
+    }
+
     pub fn is_broken(&self) -> bool {
         self.broken
     }
@@ -66,7 +91,13 @@ impl Registry {
             return Registry::default();
         };
         match serde_json::from_str::<Stored>(&raw) {
-            Ok(stored) => Registry { devices: sanitize(stored.devices), broken: false },
+            Ok(stored) => Registry { devices: sanitize(stored.devices).into_iter().map(|mut d| {
+                if d.v2_secret_present {
+                    d.v2_secret = store.get(&format!("phone-link-device-v2-{}", d.id)).and_then(|v| b64_decode(&v));
+                    if d.v2_secret.as_ref().is_none_or(|secret| secret.len() != 32) { d.v2_secret_present = false; d.v2_secret = None; }
+                }
+                d
+            }).collect(), broken: false },
             Err(_) => Registry { devices: Vec::new(), broken: true },
         }
     }
@@ -164,6 +195,8 @@ impl Registry {
             public_key: String::new(),
             token: random_token()?,
             revoked: false,
+            v2_secret_present: false,
+            v2_secret: None,
         };
         let issued = Issued { id: device.id.clone(), token: device.token.clone() };
         self.devices.push(device);
@@ -189,6 +222,8 @@ impl Registry {
             public_key: key,
             token: random_token()?,
             revoked: false,
+            v2_secret_present: false,
+            v2_secret: None,
         };
         let issued = Issued { id: device.id.clone(), token: device.token.clone() };
         self.devices.push(device);
@@ -267,6 +302,13 @@ impl Registry {
 pub struct Issued {
     pub id: String,
     pub token: String,
+}
+
+#[derive(Clone)]
+pub struct PushTarget {
+    pub device_id: String,
+    pub device_secret: Vec<u8>,
+    pub pairing_token: String,
 }
 
 pub struct Signer {
@@ -447,6 +489,18 @@ mod tests {
         assert_eq!(token, issued.token);
         assert!(!loaded.accepts(&issued.token));
         assert!(loaded.views().unwrap().is_empty());
+    }
+
+    #[test]
+    fn push_targets_require_a_live_device_with_a_keystore_secret() {
+        let mut registry = Registry::default();
+        let v1 = registry.issue("legacy").unwrap();
+        let v2 = registry.issue("v2").unwrap();
+        registry.set_v2_secret(&v2.id, vec![9; 32]).unwrap();
+        assert_eq!(registry.push_targets().iter().map(|t| t.device_id.as_str()).collect::<Vec<_>>(), [v2.id.as_str()]);
+        registry.revoke(&v2.id).unwrap();
+        assert!(registry.push_targets().is_empty());
+        assert!(registry.set_v2_secret(&v1.id, vec![1; 31]).is_err());
     }
 
     #[test]

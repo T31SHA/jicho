@@ -23,6 +23,7 @@ mod hub;
 #[cfg(test)]
 mod interop;
 mod pairing;
+mod push;
 mod relay_client;
 mod relay_crypto;
 mod server;
@@ -138,6 +139,7 @@ pub struct PhoneLink {
     error: Mutex<Option<String>>,
     /// The connection to the user's relay (relay_client.rs): exists only while the link runs AND the relay switch is on.
     relay: Mutex<Option<relay_client::Handle>>,
+    pusher: push::Pusher,
 }
 
 impl PhoneLink {
@@ -151,6 +153,7 @@ impl PhoneLink {
             running: Mutex::new(None),
             error: Mutex::new(None),
             relay: Mutex::new(None),
+            pusher: push::Pusher::default(),
         }
     }
 
@@ -974,6 +977,34 @@ pub fn phone_link_publish(window: WebviewWindow, link: State<PhoneLink>, session
         return Ok(());
     }
     link.hub.publish(sessions, approval, server::now_ms());
+    if let Some(value) = link.hub.current_approval_v2() {
+        let (enabled, url) = {
+            let settings = link.app.state::<Shared>();
+            let settings = settings.settings.lock().unwrap();
+            (settings.phone_relay, settings.phone_relay_url.clone())
+        };
+        if enabled {
+            if let (Ok(target), Ok(credentials)) = (relay_client::Target::parse(&url), relay_client::credentials(&*link.store)) {
+                let targets = link.running.lock().unwrap().as_ref().map(|r| r.shared.devices.lock().unwrap().push_targets()).unwrap_or_default();
+                let connected = link.hub.clone();
+                let pusher = link.pusher.clone();
+                let client = reqwest::Client::new();
+                for target_device in targets {
+                    if connected.token_connected(&target_device.pairing_token) { continue; }
+                    let Ok((id, ciphertext)) = jicho_core::push::seal_push_random(&target_device.device_secret, &value) else { continue };
+                    if !pusher.reserve(&target_device.device_id, &id) { continue; }
+                    let target = target.clone();
+                    let room = credentials.room.clone();
+                    let access = credentials.access.clone();
+                    let client = client.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = push::send_push(&target, &room, &access, &target_device.device_id, &id, &ciphertext, &client).await;
+                    });
+                }
+                // No v2 device secret exists in the current pairing flow; push stays inert until it stores one.
+            }
+        }
+    }
     Ok(())
 }
 

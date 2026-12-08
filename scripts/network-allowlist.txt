@@ -14,6 +14,8 @@ api.github.com # windows/src-tauri/src/integrations.rs:619
 api.koios.rest # JichoBot/Sources/App/PortfolioController.swift:923
 api.kraken.com # JichoBot/Sources/App/PortfolioController.swift:603
 api.mainnet-beta.solana.com # JichoBot/Sources/App/PortfolioController.swift:869
+api.mistral.ai # windows/src-tauri/src/openai_compat.rs:352
+api.moonshot.ai # windows/src-tauri/src/openai_compat.rs:351
 api.moonshot.cn # JichoBot/Sources/App/AppState.swift:241
 api.notion.com # windows/src-tauri/src/integrations.rs:1060
 api.open-meteo.com # JichoBot/Sources/App/Voice/VoiceDataSources.swift:257
@@ -24,6 +26,7 @@ api.sandbox.push.apple.com # relay/src/index.ts:108
 api.stripe.com # windows/src-tauri/src/integrations.rs:515
 api.trongrid.io # JichoBot/Sources/App/PortfolioController.swift:887
 api.vercel.com # windows/src-tauri/src/integrations.rs:931
+api.x.ai # windows/src-tauri/src/openai_compat.rs:353
 app.cal.com # windows/src/island/island.ts:234
 arb1.arbitrum.io # JichoBot/Sources/App/PortfolioController.swift:778
 arbitrum-one-rpc.publicnode.com # JichoBot/Sources/App/PortfolioController.swift:778
@@ -38,8 +41,11 @@ cloudflare-eth.com # JichoBot/Sources/App/PortfolioController.swift:774
 code.claude.com # windows/src-tauri/src/cli_relay.rs:86
 com.cmuxterm.app # JichoBot/Sources/App/TerminalTarget.swift:9
 com.conductor.app # JichoBot/Sources/App/ClaudeHost.swift:34
+console.mistral.ai # windows/src/settings/main.ts:635
+console.x.ai # windows/src/settings/main.ts:636
 cursor.com # windows/src-tauri/src/cli_relay.rs:90
 dashboard.stripe.com # windows/src/island/island.ts:232
+dashscope-intl.aliyuncs.com # windows/src-tauri/src/openai_compat.rs:350
 dashscope.aliyuncs.com # JichoBot/Sources/App/AppState.swift:240
 developers.openai.com # windows/src-tauri/src/cli_relay.rs:89
 docs.github.com # windows/src-tauri/src/cli_relay.rs:91
@@ -68,6 +74,8 @@ objects.githubusercontent.com # windows/src-tauri/src/update.rs:940
 open.spotify.com # windows/src-tauri/src/spotify.rs:293
 openrouter.ai # windows/src-tauri/src/openai_compat.rs:61
 optimism-rpc.publicnode.com # JichoBot/Sources/App/PortfolioController.swift:779
+platform.deepseek.com # windows/src/settings/main.ts:632
+platform.moonshot.ai # windows/src/settings/main.ts:634
 platform.openai.com # windows/src/settings/main.ts:629
 polygon-bor-rpc.publicnode.com # JichoBot/Sources/App/PortfolioController.swift:775
 polygon-rpc.com # JichoBot/Sources/App/PortfolioController.swift:775

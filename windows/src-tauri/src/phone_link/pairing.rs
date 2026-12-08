@@ -23,6 +23,7 @@ pub(super) const TOKEN_KEY: &str = "phone-link-token";
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
+    fn delete(&self, key: &str) -> Result<(), String> { self.set(key, "") }
 }
 
 /// The certificate and its key, as the TLS server needs them.

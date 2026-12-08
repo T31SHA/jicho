@@ -129,7 +129,7 @@ pub const INTERNAL_KEYS: &[&str] = &[
 
 /// Whether the keystore would accept this key through `get_internal` / `set_internal`.
 pub fn is_internal(key: &str) -> bool {
-    INTERNAL_KEYS.contains(&key)
+    INTERNAL_KEYS.contains(&key) || key.strip_prefix("phone-link-device-v2-").is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
 }
 
 fn internal_entry(key: &str) -> Result<Entry, String> {

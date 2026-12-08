@@ -294,6 +294,19 @@ pub struct Pairing {
     pub relay: Option<String>,
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PairV2View {
+    pub state: String,
+    pub qr_link: Option<String>,
+    pub qr_svg: Option<String>,
+    pub exp: Option<i64>,
+    pub sas: Option<String>,
+    pub phone_name: Option<String>,
+    pub platform: Option<String>,
+    pub device_id: Option<String>,
+}
+
 fn status_of(link: &PhoneLink, enabled: bool) -> Status {
     let running = link.running.lock().unwrap();
     Status {
@@ -428,6 +441,91 @@ pub fn phone_link_issue_device(window: WebviewWindow, link: State<PhoneLink>, na
     pairing_with_token(&link, r, &issued.token)
 }
 
+#[tauri::command]
+pub fn phone_link_pair_v2_start(window: WebviewWindow, link: State<PhoneLink>) -> Result<PairV2View, String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    let r = running.as_ref().ok_or("the phone link is off")?;
+    if let Some(old) = r.shared.enrollment.lock().unwrap().take() {
+        if let Some(conn) = old.connection {
+            r.shared.hub.send_to(conn, serde_json::json!({"type":"pair.abort.v2"}));
+            r.shared.hub.kick_connection(conn, "auth", "pairing replaced");
+        }
+        r.shared.devices.lock().unwrap().revoke_token(&old.token);
+        r.shared.save_devices();
+    }
+    let issued = r.shared.devices.lock().unwrap().issue("Phone")?;
+    let mut otp = [0u8; 16];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut otp).map_err(|_| "no secure random source")?;
+    let mut d_pub = Vec::new();
+    let rng = ring::rand::SystemRandom::new();
+    let pkcs8 = ring::signature::EcdsaKeyPair::generate_pkcs8(&ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, &rng).map_err(|_| "no secure random source")?;
+    use ring::signature::KeyPair;
+    let key = ring::signature::EcdsaKeyPair::from_pkcs8(&ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng).map_err(|_| "could not create pairing identity")?;
+    d_pub.extend_from_slice(key.public_key().as_ref());
+    let offer = jicho_core::pairing_v2::PairingOffer::new(d_pub.clone(), otp, (server::now_ms() / 1000) as i64, None);
+    let exp = offer.exp;
+    let session = jicho_core::pairing_v2::PairingSession::start(offer);
+    let base = match pairing_with_token(&link, r, &issued.token) {
+        Ok(pairing) => pairing,
+        Err(err) => {
+            r.shared.devices.lock().unwrap().revoke_token(&issued.token);
+            r.shared.save_devices();
+            return Err(err);
+        }
+    };
+    let link_text = format!("{}&pair=2&d={}&e={}&otp={}&exp={}", base.link,
+        relay_crypto::base64url_encode(&d_pub), relay_crypto::base64url_encode(&session.e_d_pub()),
+        relay_crypto::base64url_encode(&session.otp()[..]), exp);
+    let qr_svg = pairing::qr_svg(&link_text).unwrap_or_default();
+    *r.shared.enrollment.lock().unwrap() = Some(server::Enrollment { token: issued.token, session, connection: None, sas: None, phone_name: None, platform: None });
+    r.shared.save_devices();
+    Ok(PairV2View { state: "waiting".into(), qr_link: Some(link_text), qr_svg: Some(qr_svg), exp: Some(exp), sas: None, phone_name: None, platform: None, device_id: None })
+}
+
+#[tauri::command]
+pub fn phone_link_pair_v2_status(window: WebviewWindow, link: State<PhoneLink>) -> Result<PairV2View, String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    let shared = &running.as_ref().ok_or("the phone link is off")?.shared;
+    let mut pending = shared.enrollment.lock().unwrap();
+    let Some(p) = pending.as_mut() else { return Ok(PairV2View { state: "idle".into(), qr_link: None, qr_svg: None, exp: None, sas: None, phone_name: None, platform: None, device_id: None }); };
+    if server::now_ms() / 1000 >= p.session.expires_at() as u64 {
+        let p = pending.take().unwrap();
+        if let Some(conn) = p.connection {
+            shared.hub.send_to(conn, serde_json::json!({"type":"pair.abort.v2"}));
+            shared.hub.kick_connection(conn, "auth", "pairing expired");
+        }
+        shared.devices.lock().unwrap().revoke_token(&p.token);
+        shared.save_devices();
+        return Ok(PairV2View { state: "failed".into(), qr_link: None, qr_svg: None, exp: None, sas: None, phone_name: None, platform: None, device_id: None });
+    }
+    Ok(PairV2View { state: if p.sas.is_some() { "sas" } else { "waiting" }.into(), qr_link: None, qr_svg: None, exp: Some(p.session.expires_at()), sas: p.sas.clone(), phone_name: p.phone_name.clone(), platform: p.platform.clone(), device_id: None })
+}
+
+#[tauri::command]
+pub fn phone_link_pair_v2_confirm(window: WebviewWindow, link: State<PhoneLink>, matched: bool) -> Result<PairV2View, String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    let r = running.as_ref().ok_or("the phone link is off")?;
+    let now = (server::now_ms() / 1000) as i64;
+    let idle = PairV2View { state: "failed".into(), qr_link: None, qr_svg: None, exp: None, sas: None, phone_name: None, platform: None, device_id: None };
+    Ok(match server::confirm_enrollment(&r.shared, &*link.store, matched, now)? {
+        Some(done) => PairV2View { state: "done".into(), phone_name: Some(done.name), platform: Some(done.platform), device_id: Some(done.id), ..idle },
+        None => idle,
+    })
+}
+
+#[tauri::command]
+pub fn phone_link_pair_v2_cancel(window: WebviewWindow, link: State<PhoneLink>) -> Result<(), String> {
+    only_settings(&window)?;
+    let running = link.running.lock().unwrap();
+    if let Some(r) = running.as_ref() {
+        server::abort_enrollment(&r.shared, "pairing cancelled");
+    }
+    Ok(())
+}
+
 /// Drops one phone. A phone still using the shared code is left connected.
 #[tauri::command]
 pub fn phone_link_revoke_device(window: WebviewWindow, link: State<PhoneLink>, id: String) -> Result<bool, String> {
@@ -436,22 +534,38 @@ pub fn phone_link_revoke_device(window: WebviewWindow, link: State<PhoneLink>, i
     if let Some(r) = running.as_ref() {
         let token = {
             let mut registry = r.shared.devices.lock().unwrap();
-            registry.revoke(&id)
+            registry.revoke_keystore(&id, &*link.store).ok().flatten()
         };
         if let Some(token) = token {
             r.shared.save_devices();
             r.shared.hub.kick_token(&token, "auth", "this phone was revoked");
+            best_effort_unregister(&link, &id);
             return Ok(true);
         }
         return Ok(false);
     }
     drop(running);
     let mut registry = devices::Registry::load(&*link.store);
-    if registry.revoke(&id).is_none() {
+    if registry.revoke_keystore(&id, &*link.store)?.is_none() {
         return Ok(false);
     }
     link.store.set(devices::STORE_KEY, &registry.to_json())?;
+    best_effort_unregister(&link, &id);
     Ok(true)
+}
+
+fn best_effort_unregister(link: &PhoneLink, id: &str) {
+    let (enabled, url) = {
+        let shared = link.app.state::<Shared>();
+        let settings = shared.settings.lock().unwrap();
+        (settings.phone_relay, settings.phone_relay_url.clone())
+    };
+    if !enabled { return; }
+    let (Some(room), Some(access)) = (link.store.get(relay_client::ROOM_KEY), relay_client::access_key(&*link.store)) else { return };
+    let Ok(target) = relay_client::Target::parse(&url) else { return };
+    // Fire and forget: revoke must not wait on the network (this can run with the link lock held).
+    let id = id.to_string();
+    tauri::async_runtime::spawn(async move { push::unregister_push(&target, &room, &access, &id, &reqwest::Client::new()).await });
 }
 
 fn open_registry(link: &PhoneLink) -> Result<devices::Registry, String> {

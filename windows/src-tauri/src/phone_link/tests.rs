@@ -2076,3 +2076,159 @@ fn every_command_that_changes_something_checks_the_calling_window() {
     }
     assert!(seen >= 25, "the test must see the commands (saw {seen})");
 }
+
+/// A phone for secure pairing: its two signing keys (P, P_low) and an ephemeral ECDH key, as the Android app makes them.
+struct V2Phone {
+    p: ring::signature::EcdsaKeyPair,
+    p_low: ring::signature::EcdsaKeyPair,
+    e: Option<ring::agreement::EphemeralPrivateKey>,
+    e_pub: Vec<u8>,
+}
+
+impl V2Phone {
+    fn new() -> V2Phone {
+        use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+        let rng = ring::rand::SystemRandom::new();
+        let key = || {
+            let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng).unwrap()
+        };
+        let e = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &rng).unwrap();
+        let e_pub = e.compute_public_key().unwrap().as_ref().to_vec();
+        V2Phone { p: key(), p_low: key(), e: Some(e), e_pub }
+    }
+    fn pubs(&self) -> (Vec<u8>, Vec<u8>) {
+        use ring::signature::KeyPair;
+        (self.p.public_key().as_ref().to_vec(), self.p_low.public_key().as_ref().to_vec())
+    }
+    fn hello(&self, otp: &[u8; 16]) -> Value {
+        let (p, low) = self.pubs();
+        let enc = super::relay_crypto::base64url_encode;
+        let body = json!({ "p_pub": enc(&p), "p_low_pub": enc(&low), "e_pub": enc(&self.e_pub), "device_name": "Pixel 9", "platform": "android", "push": true });
+        let sealed = jicho_core::pairing_v2::seal_hello(body.to_string().as_bytes(), otp, [3; 12]).unwrap();
+        json!({ "type": "pair.hello.v2", "sealed": enc(&sealed) })
+    }
+    fn k_dev(&mut self, e_d_pub: &[u8], otp: &[u8; 16]) -> [u8; 32] {
+        let peer = ring::agreement::UnparsedPublicKey::new(&ring::agreement::ECDH_P256, e_d_pub.to_vec());
+        let shared = ring::agreement::agree_ephemeral(self.e.take().unwrap(), &peer, |s| s.to_vec()).unwrap();
+        jicho_core::pairing_v2::k_dev_from_shared(&shared, otp)
+    }
+}
+
+/// Starts a secure pairing on the rig the way Settings does, returning the fresh code, the otp, E_d's public key and D_pub.
+fn start_v2(rig: &Rig) -> (String, [u8; 16], Vec<u8>, Vec<u8>) {
+    let issued = rig.shared.devices.lock().unwrap().issue("Phone").unwrap();
+    let otp = [5u8; 16];
+    let d_pub = vec![4u8; 65];
+    let offer = jicho_core::pairing_v2::PairingOffer::new(d_pub.clone(), otp, (server::now_ms() / 1000) as i64, None);
+    let e_d_pub = offer.e_d_pub.clone();
+    let session = jicho_core::pairing_v2::PairingSession::start(offer);
+    *rig.shared.enrollment.lock().unwrap() =
+        Some(server::Enrollment { token: issued.token.clone(), session, connection: None, sas: None, phone_name: None, platform: None });
+    (issued.token, otp, e_d_pub, d_pub)
+}
+
+fn sign_v2(key: &ring::signature::EcdsaKeyPair, approval_id: &str, approval: &Value, device_id: &str) -> Value {
+    use jicho_core::approvals::{RemoteDecision, Scope};
+    let mut remote = RemoteDecision {
+        approval_id: approval_id.into(), nonce_hex: approval["nonce"].as_str().unwrap().into(), decision: "allow".into(),
+        scope: Scope::Once, device_id: device_id.into(), input_digest_hex: approval["tool"]["input_digest"].as_str().unwrap().into(), sig: Vec::new(),
+    };
+    remote.sig = key.sign(&ring::rand::SystemRandom::new(), &remote.canonical()).unwrap().as_ref().to_vec();
+    json!({ "type": "decision.v2", "approval_id": remote.approval_id, "nonce": remote.nonce_hex, "decision": "allow", "scope": "once",
+        "device_id": device_id, "input_digest": remote.input_digest_hex, "sig": super::relay_crypto::base64url_encode(&remote.sig) })
+}
+
+#[test]
+fn secure_pairing_delivers_the_same_device_secret_to_both_sides_and_gates_decisions_by_risk() {
+    block_on(async {
+        let rig = Rig::start().await;
+        let store = MemStore::default();
+        let (token, otp, e_d_pub, d_pub) = start_v2(&rig);
+        let mut v2 = V2Phone::new();
+        let mut phone = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        phone.send(json!({ "type": "hello", "v": 1, "token": token, "device": "Pixel 9", "platform": "android" })).await;
+        assert_eq!(phone.recv().await.unwrap()["type"], "welcome");
+        phone.send(v2.hello(&otp)).await;
+        // A second hello on the same connection changes nothing.
+        phone.send(V2Phone::new().hello(&otp)).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        let (p, low) = v2.pubs();
+        let expected_sas = jicho_core::pairing_v2::sas(&otp, &d_pub, &[p.clone(), low.clone(), v2.e_pub.clone()].concat());
+        assert_eq!(rig.shared.enrollment.lock().unwrap().as_ref().unwrap().sas.as_deref(), Some(expected_sas.as_str()));
+
+        // Before the user confirms, this phone may not decide anything.
+        rig.approval("before", "npm run build", 0);
+        let early = phone.expect("approval.v2").await;
+        phone.send(sign_v2(&v2.p, "before", &early, "whatever")).await;
+        phone.send(json!({ "type": "decision", "fingerprint": early["fingerprint"], "decision": "allow" })).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.decisions().is_empty(), "an unconfirmed phone decided");
+
+        let done = server::confirm_enrollment(&rig.shared, &store, true, (server::now_ms() / 1000) as i64).unwrap().unwrap();
+        assert!(rig.shared.enrollment.lock().unwrap().is_none());
+        let welcome = phone.expect("pair.welcome.v2").await;
+        assert_eq!(welcome["device_id"], done.id.as_str());
+        let k_dev = v2.k_dev(&e_d_pub, &otp);
+        let mac = super::relay_crypto::base64url_decode(welcome["mac"].as_str().unwrap()).unwrap();
+        assert_eq!(mac, jicho_core::pairing_v2::welcome_mac(&k_dev, &done.id, &p));
+        assert!(store.0.lock().unwrap().contains_key(&format!("phone-link-device-v2-{}", done.id)));
+        let targets = rig.shared.devices.lock().unwrap().push_targets();
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].device_secret, k_dev.to_vec());
+        assert!(rig.shared.devices.lock().unwrap().has_v2_keys(&done.id));
+
+        // An exec-risk request: P_low is refused, P is accepted.
+        rig.approval("exec", "npm run build", 0);
+        let approval = phone.expect("approval.v2").await;
+        phone.send(sign_v2(&v2.p_low, "exec", &approval, &done.id)).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.decisions().iter().all(|(id, _)| id != "exec"), "P_low answered an exec request");
+        phone.send(sign_v2(&v2.p, "exec", &approval, &done.id)).await;
+        phone.expect("approvalResolved").await;
+        assert!(rig.decisions().contains(&("exec".to_string(), true)));
+
+        // Revoke deletes the device secret.
+        rig.shared.devices.lock().unwrap().revoke_keystore(&done.id, &store).unwrap();
+        assert!(store.0.lock().unwrap().get(&format!("phone-link-device-v2-{}", done.id)).is_none_or(|v| v.is_empty()));
+        assert!(rig.shared.devices.lock().unwrap().push_targets().is_empty());
+    });
+}
+
+#[test]
+fn secure_pairing_stores_nothing_on_a_mismatch_and_ignores_other_codes() {
+    block_on(async {
+        let rig = Rig::start().await;
+        let store = MemStore::default();
+        let (token, otp, _, _) = start_v2(&rig);
+        // The shared code cannot complete someone else's pairing.
+        let mut other = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        other.send(json!({ "type": "hello", "v": 1, "token": TOKEN, "device": "Intruder" })).await;
+        assert_eq!(other.recv().await.unwrap()["type"], "welcome");
+        other.send(V2Phone::new().hello(&otp)).await;
+        other.send(json!({ "type": "ping" })).await;
+        other.expect("pong").await;
+        assert!(rig.shared.enrollment.lock().unwrap().as_ref().unwrap().sas.is_none());
+        assert!(server::confirm_enrollment(&rig.shared, &store, true, 0).is_err(), "confirmed before the phone spoke");
+
+        let mut phone = Client::connect(rig.port, &rig.fingerprint).await.unwrap();
+        phone.send(json!({ "type": "hello", "v": 1, "token": token, "device": "Pixel" })).await;
+        assert_eq!(phone.recv().await.unwrap()["type"], "welcome");
+        // A hello sealed with the wrong otp is ignored.
+        phone.send(V2Phone::new().hello(&[9; 16])).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(rig.shared.enrollment.lock().unwrap().as_ref().unwrap().sas.is_none());
+        phone.send(V2Phone::new().hello(&otp)).await;
+        phone.send(json!({ "type": "ping" })).await;
+        phone.expect("pong").await;
+        assert!(server::confirm_enrollment(&rig.shared, &store, false, 0).unwrap().is_none());
+        phone.expect("pair.abort.v2").await;
+        assert!(store.0.lock().unwrap().is_empty());
+        assert!(!rig.shared.devices.lock().unwrap().accepts(&token));
+        assert!(rig.shared.devices.lock().unwrap().push_targets().is_empty());
+    });
+}

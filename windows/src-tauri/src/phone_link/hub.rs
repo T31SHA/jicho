@@ -749,6 +749,13 @@ impl Hub {
         inner.approval.as_ref().and_then(|a| serde_json::from_str(&approval_v2_line(a)).ok())
     }
 
+    /// Whether the request with this id needs the phone's strong key (P, exec risk and above). A request that is not the
+    /// current one answers true: the stronger key is the safe default.
+    pub fn requires_high_key(&self, request_id: &str) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner.approval.as_ref().filter(|a| a.request_id == request_id).is_none_or(|a| jicho_core::policy::classify(&a.tool, &a.command).needs_biometric())
+    }
+
     /// Remember which code this connection used, so revoke can close that phone and no other.
     pub fn tag_token(&self, id: u64, token: &str) {
         if let Some(sub) = self.inner.lock().unwrap().subs.iter_mut().find(|s| s.id == id) {
@@ -842,6 +849,20 @@ impl Hub {
     /// The code this connection authenticated with. Empty when it is already gone.
     pub fn connection_token(&self, id: u64) -> String {
         self.inner.lock().unwrap().subs.iter().find(|s| s.id == id).map(|s| s.token.clone()).unwrap_or_default()
+    }
+
+    /// Send one protocol line to a single authenticated connection.
+    pub fn send_to(&self, id: u64, line: serde_json::Value) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner.subs.iter().find(|s| s.id == id)
+            .is_some_and(|s| s.tx.try_send(Out::Line(line.to_string().into())).is_ok())
+    }
+
+    pub fn kick_connection(&self, id: u64, code: &'static str, message: &'static str) {
+        let inner = self.inner.lock().unwrap();
+        if let Some(sub) = inner.subs.iter().find(|s| s.id == id) {
+            let _ = sub.tx.try_send(Out::Close { code, message });
+        }
     }
 
     pub fn fingerprint_for_request(&self, request_id: &str) -> Option<String> {

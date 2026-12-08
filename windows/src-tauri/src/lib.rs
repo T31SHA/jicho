@@ -657,6 +657,9 @@ fn subscription_set(app: AppHandle, shared: State<Shared>, provider: String, on:
 }
 
 #[tauri::command]
+fn cli_relay_cancel(provider: String) { cli_relay::cancel(&provider); }
+
+#[tauri::command]
 fn secret_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
     // Bound to its server's address: only local_set_key may store it.
     if key == local_chat::CUSTOM_KEY {
@@ -982,6 +985,7 @@ pub fn run() {
             claude_ready,
             subscription_status,
             subscription_set,
+            cli_relay_cancel,
             secret_set,
             secret_clear,
             refresh_integration,

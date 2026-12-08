@@ -7713,6 +7713,36 @@
       "tr": "Bu indirmenin imzası uyuşmuyor, bu yüzden hiçbir şey kurulmadı.",
       "ko": "이 다운로드의 서명이 맞지 않아 아무것도 설치하지 않았어요.",
       "ja": "このダウンロードの署名が一致しないので、何もインストールしませんでした。"
+    },
+    "Uses your installed Claude Code. Check Anthropic's terms.": {
+      "zh-Hans": "使用你已安装的 Claude Code。请查看 Anthropic 的条款。",
+      "hi": "आपके इंस्टॉल किए गए Claude Code का उपयोग करता है। Anthropic की शर्तें देखें।",
+      "es": "Usa tu Claude Code instalado. Consulta las condiciones de Anthropic.",
+      "ar": "يستخدم Claude Code المثبّت لديك. راجع شروط Anthropic.",
+      "fr": "Utilise votre Claude Code installé. Consultez les conditions d’Anthropic.",
+      "bn": "আপনার ইনস্টল করা Claude Code ব্যবহার করে। Anthropic-এর শর্তাবলি দেখুন।",
+      "pt-BR": "Usa o Claude Code instalado por você. Consulte os termos da Anthropic.",
+      "ru": "Используется установленный вами Claude Code. Ознакомьтесь с условиями Anthropic.",
+      "id": "Menggunakan Claude Code yang Anda instal. Periksa ketentuan Anthropic.",
+      "de": "Verwendet dein installiertes Claude Code. Beachte die Bedingungen von Anthropic.",
+      "tr": "Yüklü Claude Code'unuzu kullanır. Anthropic'in şartlarını kontrol edin.",
+      "ko": "설치된 Claude Code를 사용합니다. Anthropic 약관을 확인하세요.",
+      "ja": "インストール済みの Claude Code を使用します。Anthropic の利用規約をご確認ください。"
+    },
+    "{tool} is already running. Wait for it to finish or cancel it first.": {
+      "zh-Hans": "{tool} 正在运行。请等待它完成或先取消。",
+      "hi": "{tool} पहले से चल रहा है। इसके पूरा होने की प्रतीक्षा करें या इसे रद्द करें।",
+      "es": "{tool} ya está en ejecución. Espera a que termine o cancélalo primero.",
+      "ar": "{tool} قيد التشغيل بالفعل. انتظر حتى ينتهي أو ألغِه أولاً.",
+      "fr": "{tool} est déjà en cours. Attendez qu’il se termine ou annulez-le d’abord.",
+      "bn": "{tool} ইতিমধ্যে চলছে। শেষ হওয়ার জন্য অপেক্ষা করুন অথবা আগে বাতিল করুন।",
+      "pt-BR": "{tool} já está em execução. Aguarde terminar ou cancele-o primeiro.",
+      "ru": "{tool} уже запущен. Дождитесь его завершения или сначала отмените его.",
+      "id": "{tool} sedang berjalan. Tunggu hingga selesai atau batalkan terlebih dahulu.",
+      "de": "{tool} läuft bereits. Warte, bis der Vorgang beendet ist, oder brich ihn zuerst ab.",
+      "tr": "{tool} zaten çalışıyor. Bitmesini bekleyin veya önce iptal edin.",
+      "ko": "{tool}이(가) 이미 실행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.",
+      "ja": "{tool} はすでに実行中です。完了を待つか、先にキャンセルしてください。"
     }
   }
 }

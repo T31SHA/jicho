@@ -70,3 +70,7 @@ Please open a private security report through GitHub's security advisories for t
 ## Out of scope here
 
 Apple signing, notarization, CloudKit, APNs credentials, and TestFlight are the owner's account setup. They are not in this repository. OAuth client secrets for calendars are not stored here either.
+
+Hook line and reply details: [HOOK_PROTOCOL_V2.md](docs/HOOK_PROTOCOL_V2.md).
+Phone approval fields, signatures and audit records: [APPROVALS_V2.md](docs/APPROVALS_V2.md).
+Implemented and planned controls by threat: [THREAT_MODEL.md](docs/THREAT_MODEL.md).

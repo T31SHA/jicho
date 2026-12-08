@@ -1,11 +1,18 @@
 import { env, exports } from "cloudflare:workers";
-import { evictDurableObject, listDurableObjectIds, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { evictDurableObject, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index.ts";
 import { ACCESS, behaviour, offer, open, proofOf, randomRoom, type Conn, type Harness, type Msg, type Options } from "./behaviour.ts";
 
 type Anything = Record<string, unknown>;
 const mutableEnv = env as unknown as Anything;
+const roomStub = (room: string) => env.ROOM.get(env.ROOM.idFromName(room));
+const pushRequest = (path: string, body: Record<string, unknown>, key: string | null = ACCESS) => exports.default.fetch(`https://relay.test${path}`, {
+  method: "POST", headers: { "content-type": "application/json", ...(key === null ? {} : { Authorization: `Bearer ${key}` }) }, body: JSON.stringify(body),
+});
+const pushBody = (room: string, extra: Record<string, unknown>) => ({ room, device_id: "phone-1", ...extra });
+
+afterEach(() => vi.unstubAllGlobals());
 
 function wrap(ws: WebSocket): Conn {
   ws.binaryType = "arraybuffer"; // workerd's default is a Blob
@@ -76,6 +83,88 @@ const harness = async (): Promise<Harness> => ({
 behaviour("Worker (workerd)", harness);
 
 describe("Worker only", () => {
+  it("push endpoints authenticate, enforce configured secrets, and leave room joins available", async () => {
+    const room = randomRoom();
+    const args = pushBody(room, { platform: "android", token: "fcm-registration-token" });
+    expect((await pushRequest("/push/register", args, "wrong-access-key-value-0000000000")).status).toBe(401);
+    expect((await pushRequest("/push/register", args, null)).status).toBe(401);
+    mutableEnv.PUSH_SEAL_KEY = undefined;
+    mutableEnv.FCM_SERVICE_ACCOUNT = undefined;
+    expect((await pushRequest("/push/register", args)).status).toBe(503);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(503);
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(503);
+    const socket = await open(await harness(), room, "pc");
+    socket.close();
+  });
+
+  it("registers, seals the token, sends the exact FCM request, and unregisters through the Worker", async () => {
+    const room = randomRoom(), token = "secret-fcm-registration-token", ciphertext = "opaque-ciphertext-value";
+    const seal = crypto.getRandomValues(new Uint8Array(32));
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...seal));
+    const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+    const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8)).match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----`;
+    mutableEnv.FCM_SERVICE_ACCOUNT = JSON.stringify({ client_email: "relay-test@example.invalid", private_key: pem, project_id: "jicho-test-project" });
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input); calls.push({ url, init });
+      if (url === "https://oauth2.googleapis.com/token") {
+        const assertion = new URLSearchParams(String(init?.body)).get("assertion")!;
+        const [h, p, sig] = assertion.split(".");
+        const decode = (x: string) => JSON.parse(atob(x.replace(/-/g, "+").replace(/_/g, "/")));
+        expect(decode(h)).toEqual({ alg: "RS256", typ: "JWT" });
+        const claims = decode(p);
+        expect(claims).toMatchObject({ iss: "relay-test@example.invalid", scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token" });
+        expect(claims.exp - claims.iat).toBe(3600);
+        expect(await crypto.subtle.verify("RSASSA-PKCS1-v1_5", pair.publicKey, Uint8Array.from(atob(sig.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), new TextEncoder().encode(`${h}.${p}`))).toBe(true);
+        return Response.json({ access_token: "test-oauth-token", expires_in: 3600 });
+      }
+      return Response.json({ name: "projects/jicho-test-project/messages/1" });
+    });
+    const log = vi.spyOn(console, "log"), error = vi.spyOn(console, "error");
+    expect((await pushRequest("/push/register", pushBody(room, { platform: "android", token }))).status).toBe(204);
+    const stored = await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.get<{ token: string }>("push:phone-1"));
+    expect(stored?.token).not.toContain(token);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "approval-1", ciphertext }))).status).toBe(202);
+    expect(calls.map(c => c.url)).toEqual(["https://oauth2.googleapis.com/token", "https://fcm.googleapis.com/v1/projects/jicho-test-project/messages:send"]);
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ message: { token, data: { t: "approval.v2", id: "approval-1", c: ciphertext }, android: { priority: "HIGH", ttl: "600s", collapse_key: "approval-1" } } });
+    for (const spy of [log, error]) for (const args of spy.mock.calls.flat()) expect(String(args)).not.toContain(token), expect(String(args)).not.toContain(ciphertext);
+    expect((await pushRequest("/push/unregister", pushBody(room, {}))).status).toBe(204);
+    expect((await pushRequest("/push/send", pushBody(room, { id: "approval-2", ciphertext }))).status).toBe(404);
+    const limitedRoom = randomRoom();
+    expect((await pushRequest("/push/register", pushBody(limitedRoom, { platform: "android", token }))).status).toBe(204);
+    for (let i = 0; i < 60; i++) expect((await pushRequest("/push/send", pushBody(limitedRoom, { id: `limit-${i}`, ciphertext }))).status).toBe(202);
+    expect((await pushRequest("/push/send", pushBody(limitedRoom, { id: "limit-61", ciphertext }))).status).toBe(429);
+  });
+
+  it("returns the push error statuses and removes tokens that FCM reports as unregistered", async () => {
+    const room = randomRoom(), seal = crypto.getRandomValues(new Uint8Array(32));
+    mutableEnv.PUSH_SEAL_KEY = btoa(String.fromCharCode(...seal));
+    mutableEnv.FCM_SERVICE_ACCOUNT = JSON.stringify({ client_email: "x", private_key: "bad", project_id: "x" });
+    expect((await pushRequest("/push/send", pushBody(room, { id: "a", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    const tooLarge = await exports.default.fetch("https://relay.test/push/register", { method: "POST", headers: { Authorization: `Bearer ${ACCESS}` }, body: "x".repeat(8193) });
+    expect([400, 413]).toContain(tooLarge.status);
+    // Seed via the endpoint, then model an FCM UNREGISTERED response.
+    expect((await pushRequest("/push/register", pushBody(room, { platform: "android", token: "fcm-gone" }))).status).toBe(204);
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: { details: [{ errorCode: "UNREGISTERED" }] } }), { status: 404 }));
+    expect((await pushRequest("/push/send", pushBody(room, { id: "gone", ciphertext: "Y2lwaGVydGV4dA" }))).status).toBe(404);
+    expect(await runInDurableObject(roomStub(room), async (_instance, state) => state.storage.get("push:phone-1"))).toBeUndefined();
+  });
+
+  it("cleans an idle room alarm and re-arms while activity is recent", async () => {
+    const room = randomRoom(); await pushRequest("/push/unregister", pushBody(room, {}));
+    const stub = roomStub(room);
+    await runInDurableObject(stub, async (_instance, state) => { await state.storage.put("push:cleanup", { token: "sealed" }); await state.storage.put("activity", Date.now() - 25 * 60 * 60 * 1000); await state.storage.setAlarm(Date.now() + 60_000); });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()])).toEqual([]);
+    await pushRequest("/push/unregister", pushBody(room, {}));
+    await runInDurableObject(stub, async (_instance, state) => { await state.storage.put("push:keep", { token: "sealed" }); await state.storage.put("activity", Date.now()); await state.storage.setAlarm(Date.now() + 60_000); });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()])).toContain("push:keep");
+    expect(await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm())).toBeGreaterThan(Date.now());
+  });
+
   it("never contacts a room for a request it refuses (a stand-in room namespace records every call)", async () => {
     const calls: string[] = [];
     const fake = {
@@ -118,7 +207,7 @@ describe("Worker only", () => {
     expect(keys).toEqual([]);
   });
 
-  it("stores nothing: the room's storage stays empty through a whole conversation", async () => {
+  it("stores only an idle timestamp for room expiry through a conversation", async () => {
     const room = randomRoom();
     const pc = await open(await harness(), room, "pc");
     const phone = await open(await harness(), room, "phone");
@@ -130,7 +219,7 @@ describe("Worker only", () => {
     }
     const stub = env.ROOM.get(env.ROOM.idFromName(room));
     const keys = await runInDurableObject(stub, async (_instance, state) => [...(await state.storage.list()).keys()]);
-    expect(keys).toEqual([]);
+    expect(keys).toEqual(["activity"]);
   });
 
   it("survives hibernation: the roles, the join proof and the access generation live in the sockets", async () => {

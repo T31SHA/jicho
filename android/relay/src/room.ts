@@ -6,6 +6,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./index";
+import { sealToken, unsealToken, sendFcm } from "./push";
 import {
   Bucket, MAX_FRAME, PEER_OFFLINE, PEER_ONLINE, RATE_BURST, RATE_PER_SECOND, SUBPROTOCOL,
   accessGeneration, joinVerifier, otherRole, parseJoinProof, parseRoomRequest,
@@ -22,8 +23,11 @@ interface Attachment {
 const OPEN = 1;
 
 export class Room extends DurableObject<Env> {
-  /** Token buckets live in memory only: a room that hibernated has no flood in progress. */
-  private readonly buckets = new Map<WebSocket, Bucket>();
+  /** One token bucket for the room; a room that hibernated has no flood in progress. */
+  private readonly roomBucket = new Bucket(RATE_PER_SECOND, RATE_BURST);
+  private readonly overLimit = new Map<WebSocket, number>();
+  private readonly pushSends: number[] = [];
+  private lastTouchWrite = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -32,6 +36,9 @@ export class Room extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/push/")) { await this.touch(); return this.push(request, url.pathname); }
+    await this.touch();
     const target = parseRoomRequest(new URL(request.url));
     const proof = parseJoinProof(request.headers.get("Sec-WebSocket-Protocol"));
     if (!target || !proof || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 400 });
@@ -84,12 +91,15 @@ export class Room extends DurableObject<Env> {
       ws.close(1009, "too big");
       return;
     }
-    let bucket = this.buckets.get(ws);
-    if (!bucket) this.buckets.set(ws, (bucket = new Bucket(RATE_PER_SECOND, RATE_BURST)));
-    if (!bucket.take()) {
-      ws.close(1008, "rate");
+    if (!this.roomBucket.take()) {
+      const strikes = (this.overLimit.get(ws) ?? 0) + 1;
+      this.overLimit.set(ws, strikes);
+      // Drop each excess frame; ten consecutive over-limit frames close the abusive socket once.
+      if (strikes >= 10) { this.overLimit.delete(ws); ws.close(1008, "sustained rate"); }
       return;
     }
+    this.overLimit.delete(ws);
+    await this.touch();
     const peer = this.peerOf(att.role, ws);
     if (!peer) {
       ws.send(PEER_OFFLINE); // nothing is buffered: the frame is dropped
@@ -99,6 +109,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number, _reason: string, _wasClean: boolean): Promise<void> {
+    await this.touch();
     this.gone(ws);
     try {
       ws.close(code >= 1000 && code <= 1011 && code !== 1005 && code !== 1006 ? code : 1000, "");
@@ -108,6 +119,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
+    await this.touch();
     this.gone(ws);
   }
 
@@ -117,13 +129,58 @@ export class Room extends DurableObject<Env> {
     return this.ctx.getWebSockets().filter((w) => w.readyState === OPEN && !attachmentOf(w).replaced);
   }
 
+  async alarm(): Promise<void> {
+    const last = await this.ctx.storage.get<number>("activity") ?? Date.now();
+    if (this.live().length === 0 && Date.now() - last >= 24 * 60 * 60 * 1000) await this.ctx.storage.deleteAll();
+    else await this.ctx.storage.setAlarm(Date.now() + 60 * 60 * 1000);
+  }
+
+  private async touch(): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastTouchWrite < 60 * 60 * 1000) return;
+    this.lastTouchWrite = now;
+    await this.ctx.storage.put("activity", now);
+    await this.ctx.storage.setAlarm(now + 60 * 60 * 1000);
+  }
+
+  private async push(request: Request, path: string): Promise<Response> {
+    let body: Record<string, unknown>;
+    try { body = await request.json() as Record<string, unknown>; } catch { return new Response(null, { status: 400 }); }
+    if (path === "/push/register") {
+      if (body.platform !== "android" || typeof body.token !== "string" || !body.token || body.token.length > 4096 || !this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
+      await this.ctx.storage.put(`push:${body.device_id as string}`, { platform: "android", token: await sealToken(this.env.PUSH_SEAL_KEY, body.token) });
+      return new Response(null, { status: 204 });
+    }
+    if (path === "/push/unregister") {
+      await this.ctx.storage.delete(`push:${body.device_id as string}`);
+      return new Response(null, { status: 204 });
+    }
+    if (path !== "/push/send" || typeof body.id !== "string" || body.id.length > 64 || typeof body.ciphertext !== "string" || body.ciphertext.length > 3000 || !/^[A-Za-z0-9_-]+$/.test(body.ciphertext)) return new Response(null, { status: 400 });
+    if (!this.env.FCM_SERVICE_ACCOUNT || !this.env.PUSH_SEAL_KEY) return new Response(null, { status: 503 });
+    const now = Date.now();
+    while (this.pushSends.length && now - this.pushSends[0] >= 60_000) this.pushSends.shift();
+    if (this.pushSends.length >= 60) return new Response(null, { status: 429 });
+    this.pushSends.push(now);
+    const key = `push:${body.device_id as string}`;
+    const saved = await this.ctx.storage.get<{ platform: string; token: string }>(key);
+    if (!saved) return new Response(null, { status: 404 });
+    let token: string;
+    // A token sealed under an older PUSH_SEAL_KEY cannot be opened: forget it; the phone registers again.
+    try { token = await unsealToken(this.env.PUSH_SEAL_KEY, saved.token); }
+    catch { await this.ctx.storage.delete(key); return new Response(null, { status: 404 }); }
+    let sent: "unregistered" | "sent";
+    try { sent = await sendFcm(this.env.FCM_SERVICE_ACCOUNT, token, body.id, body.ciphertext); }
+    catch { return new Response(null, { status: 503 }); }
+    if (sent === "unregistered") { await this.ctx.storage.delete(key); return new Response(null, { status: 404 }); }
+    return new Response(null, { status: 202 });
+  }
+
   private peerOf(role: Role, except: WebSocket): WebSocket | undefined {
     return this.ctx.getWebSockets(otherRole(role)).find((w) => w !== except && w.readyState === OPEN && !attachmentOf(w).replaced);
   }
 
   /** A socket left: forget its bucket, and tell the other side unless the same role is still here (a replacement). */
   private gone(ws: WebSocket): void {
-    this.buckets.delete(ws);
     const att = attachmentOf(ws);
     if (att.replaced) return;
     const sameRoleStillHere = this.ctx.getWebSockets(att.role).some((w) => w !== ws && w.readyState === OPEN && !attachmentOf(w).replaced);

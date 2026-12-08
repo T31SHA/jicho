@@ -8,10 +8,16 @@ describe("source guards", () => {
 
   it("the relay never logs, stores or calls out", () => {
     for (const [file, text] of sources) {
-      const code = text.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-      for (const forbidden of ["console.", "storage.put", "storage.set", "storage.delete", ".sql", "KVNamespace", "R2Bucket", "D1Database", "fetch(\"http", "fetch(`http", "Queue", "waitUntil", "setAlarm"]) {
+      const code = text.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const forbidden of ["console.", ".sql", "KVNamespace", "R2Bucket", "D1Database", "Queue", "waitUntil"]) {
         expect(code.includes(forbidden), `${file} uses ${forbidden}`).toBe(false);
       }
+      if (file === "push.ts") {
+        expect(code).toContain("oauth2.googleapis.com/token");
+        expect(code).toContain('https://fcm.googleapis.com/v1/projects/');
+      } else expect(code).not.toMatch(/fetch\([`"']https?:/);
+      if (file === "room.ts") expect(code).toMatch(/storage\.(put|delete|setAlarm)/);
+      else expect(code).not.toMatch(/storage\.(put|delete|setAlarm)/);
     }
   });
 

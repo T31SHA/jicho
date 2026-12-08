@@ -10,9 +10,9 @@ The wire is specified in `docs/RELAY_LINK.md`; the reasoning is in `android/RELA
 
 - Both the computer and the phone open **outbound** WebSockets to it. It forwards each binary frame to the other peer of the
   room, as it is. Everything inside is end-to-end encrypted by the two apps; **the relay never sees a content key**.
-- It stores nothing (no KV, no R2, no database, no storage call), logs nothing (observability is off), has no accounts, and
+- It stores no session frames or plaintext. Push registrations are sealed in each room's Durable Object storage. It logs nothing (observability is off), has no accounts, and
   never buffers a frame: a frame for an absent peer is dropped.
-- It holds exactly **one secret**, the access key, which only lets a request create or join a room. Without it the relay
+- It holds **ACCESS_KEY** for room and push authentication, plus optional `FCM_SERVICE_ACCOUNT` and `PUSH_SEAL_KEY` secrets for Android push. Without ACCESS_KEY the relay
   refuses everything (fail closed).
 - Operator and Cloudflare can see IP addresses, that a pairing exists, when each side is online, and padded frame sizes and
   timing. They cannot read sessions, commands, paths, approvals or chat.
@@ -40,6 +40,12 @@ Wrangler itself (Cloudflare's tool, not this relay or the apps) may send anonymo
 `export WRANGLER_SEND_METRICS=false` if you prefer.
 
 Nothing in `wrangler.toml` is secret. Do not add `ACCESS_KEY` to it, to `.dev.vars` in git, or to any file you commit.
+
+## Android actionable push
+
+Push endpoints use the same `Authorization: Bearer <ACCESS_KEY>` and JSON bodies (maximum 8 KB): `POST /push/register` accepts `{room,device_id,platform:"android",token}`, `/push/unregister` accepts `{room,device_id}`, and `/push/send` accepts `{room,device_id,id,ciphertext}`. Registration tokens are AES-256-GCM sealed in the room Durable Object; approvals remain ciphertext end to end. Sends use FCM HTTP v1 and return 202, 404 for an unknown/invalid device, 503 when push secrets are missing or FCM is unavailable, and 429 above 60 sends per room per minute.
+
+Configure push with Wrangler secrets (never in `wrangler.toml`): `npx wrangler secret put FCM_SERVICE_ACCOUNT` (paste the Firebase service-account JSON) and `npx wrangler secret put PUSH_SEAL_KEY` (a base64 encoded random 32-byte key). Join attempts are limited to 10 per source IP per minute. Frames are limited to 60/s per room with a burst of 60; excess frames are dropped and ten consecutive excess frames close that sender with code 1008. Rooms are deleted after 24 hours idle, including registrations.
 
 ## Rotating the access key
 

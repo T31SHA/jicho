@@ -63,6 +63,7 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
     std::fs::create_dir_all(&workdir).map_err(|e| e.to_string())?;
 
     let mut cmd = tokio::process::Command::new(&exe);
+    crate::cli_relay::scrub_api_key_env(&mut cmd);
     cmd.args(args(request))
         .current_dir(&workdir)
         .env_remove("CLAUDECODE")
@@ -70,6 +71,8 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    #[cfg(unix)]
+    cmd.process_group(0);
     // An npm install is a `#!/usr/bin/env node` script: its own folder first on
     // PATH so it finds its Node, as codex_plan.rs does for Codex.
     if let Some(dir) = exe.parent() {
@@ -84,6 +87,7 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
     platform::no_console(cmd.as_std_mut());
 
     let mut child = cmd.spawn().map_err(|e| tf("Could not start Claude Code: {error}", &[("error", &e.to_string())]))?;
+    let mut running = crate::cli_relay::RunningChild::register("anthropic", child.id().unwrap_or_default(), "Claude Code")?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(request.prompt.as_bytes()).await.map_err(|e| e.to_string())?;
     }
@@ -91,6 +95,7 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
         .await
         .map_err(|_| t("Claude Code took too long to answer."))?
         .map_err(|e| e.to_string())?;
+    running.finish();
     parse(&output.stdout).map_err(|err| {
         let stderr = String::from_utf8_lossy(&output.stderr);
         match stderr.trim() {

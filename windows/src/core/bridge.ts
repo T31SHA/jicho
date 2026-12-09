@@ -457,6 +457,8 @@ export const Bridge = {
   /** Moves a switch; returns the rows as they are now. */
   subscriptionSet: (provider: string, on: boolean) =>
     call<SubscriptionStatus[]>("subscription_set", { provider, on }),
+  /** Stops the active subscription CLI run for this provider. */
+  cliRelayCancel: (provider: string) => call<void>("cli_relay_cancel", { provider }),
   /** Whether a provider can answer with this key: Claude Code stands in for a missing Anthropic one. */
   keyReady: (key: string) =>
     key === "anthropic-api-key" ? call<boolean>("claude_ready") : call<boolean>("secret_present", { key }),

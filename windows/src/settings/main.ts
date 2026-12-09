@@ -404,6 +404,9 @@ function subscriptionsSection(): HTMLElement {
           h("button", { text: t("Install it"), onclick: () => void Bridge.openUrl(row.installUrl) }),
         ));
       }
+      if (row.provider === "anthropic") {
+        lines.push(h("div", { class: "hint", text: t("Uses your installed Claude Code. Check Anthropic's terms.") }));
+      }
       if (!row.subscriptionOnly && !row.on) {
         lines.push(h("div", { class: "hint", text: t("Off: the chat uses your API key below.") }));
       }

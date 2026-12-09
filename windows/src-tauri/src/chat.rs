@@ -213,7 +213,7 @@ pub async fn send(
     let provider = settings.chat_provider.as_str();
     let model = model_for(settings, provider);
     if cli_relay::uses_subscription(settings, provider) {
-        return cli_relay::send(chat, provider, &model, query, context).await;
+        return cli_relay::send(chat, provider, &model, query, context, |_| {}).await;
     }
     if provider == ANTHROPIC || provider.is_empty() {
         return claude::send(chat, &model, query, context).await;
@@ -239,7 +239,7 @@ pub async fn send_for_phone(
     on_delta: impl FnMut(String),
 ) -> Result<ChatReply, String> {
     if cli_relay::uses_subscription(settings, provider) {
-        return cli_relay::send(chat, provider, model, query, None).await;
+        return cli_relay::send(chat, provider, model, query, None, on_delta).await;
     }
     if provider == ANTHROPIC {
         return claude::send(chat, model, query, None).await;

@@ -16,11 +16,14 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::chat::{self, Chat, ChatContext, ChatReply, ModelInfo};
 use crate::i18n::tf;
@@ -34,6 +37,55 @@ const MAX_INLINE_TEXT: u64 = 200_000;
 
 /// The Gemini CLI policy that keeps a run off the web while it reads a file.
 const NO_WEB_POLICY: &str = "[[rule]]\ntoolName = [\"google_web_search\", \"web_fetch\"]\ndecision = \"deny\"\npriority = 900\ndenyMessage = \"No web while JichoBot reads a file.\"\n";
+
+static RUNNING: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+fn running() -> &'static Mutex<HashMap<String, u32>> { RUNNING.get_or_init(|| Mutex::new(HashMap::new())) }
+
+pub(crate) struct RunningChild { key: String, pid: u32, done: bool }
+impl RunningChild {
+    pub(crate) fn register(key: &str, pid: u32, tool: &str) -> Result<Self, String> {
+        let mut runs = running().lock().unwrap();
+        if runs.contains_key(key) {
+            kill_tree(pid);
+            return Err(tf("{tool} is already running. Wait for it to finish or cancel it first.", &[("tool", tool)]));
+        }
+        runs.insert(key.to_string(), pid);
+        Ok(Self { key: key.into(), pid, done: false })
+    }
+    /// The child exited and was reaped: its pid may be reused, so Drop must not kill it.
+    pub(crate) fn finish(&mut self) {
+        self.done = true;
+        let mut runs = running().lock().unwrap();
+        if runs.get(&self.key) == Some(&self.pid) {
+            runs.remove(&self.key);
+        }
+    }
+}
+impl Drop for RunningChild {
+    fn drop(&mut self) {
+        if !self.done {
+            kill_tree(self.pid);
+        }
+        let mut runs = running().lock().unwrap();
+        if runs.get(&self.key) == Some(&self.pid) { runs.remove(&self.key); }
+    }
+}
+
+fn kill_tree(pid: u32) {
+    #[cfg(unix)] {
+        let pgid = format!("-{}", pid);
+        let _ = std::process::Command::new("kill").args(["-KILL", &pgid]).status();
+    }
+    #[cfg(windows)] {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(0x0800_0000).status();
+    }
+}
+
+pub fn cancel(provider: &str) {
+    let pid = running().lock().unwrap().get(provider).copied();
+    if let Some(pid) = pid { kill_tree(pid); }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cli {
@@ -101,11 +153,35 @@ impl Cli {
 /// The providers listed under "Your AI subscriptions", in order.
 pub const PROVIDERS: [&str; 5] = ["anthropic", "google", "openai", "cursor", "copilot"];
 
+/// Remove API credentials that could silently take precedence over a CLI's subscription.
+pub(crate) fn scrub_api_key_env(cmd: &mut tokio::process::Command) {
+    // Cover vendor-specific aliases without stripping unrelated *_API_KEY variables.
+    for (key, _) in std::env::vars_os() {
+        let key = key.to_string_lossy();
+        if should_scrub_env_name(&key) {
+            cmd.env_remove(key.as_ref());
+        }
+    }
+    for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"] {
+        cmd.env_remove(key);
+    }
+}
+
+fn should_scrub_env_name(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"]
+        .contains(&upper.as_str())
+        || (upper.ends_with("_API_KEY")
+        && ["ANTHROPIC", "OPENAI", "CODEX", "GEMINI", "GOOGLE"]
+            .iter()
+            .any(|vendor| upper.starts_with(vendor) || upper.contains(&format!("_{vendor}_"))))
+}
+
 /// The tools that answer for `provider`, the preferred one first. Empty: API only.
 pub fn clis_for(provider: &str) -> &'static [Cli] {
     match provider {
         "anthropic" => &[Cli::Claude],
-        "google" => &[Cli::Antigravity, Cli::Gemini],
+        "google" => &[Cli::Antigravity],
         "openai" => &[Cli::Codex],
         "cursor" => &[Cli::Cursor],
         "copilot" => &[Cli::Copilot],
@@ -294,13 +370,15 @@ fn prompt_on_stdin(cli: Cli, exe: &Path) -> bool {
     }
 }
 
-/// Runs the tool once and returns the text of its answer.
-async fn ask(cli: Cli, exe: &Path, r: &Request<'_>) -> Result<String, String> {
+/// Runs the tool once and returns the text of its answer. Only Codex streams
+/// JSON agent message deltas; Claude Code and the other CLIs stay buffered.
+async fn ask(cli: Cli, provider: &str, exe: &Path, r: &Request<'_>, on_delta: &mut impl FnMut(String)) -> Result<String, String> {
     let workdir = settings::local_dir().join("relay");
     std::fs::create_dir_all(&workdir).map_err(|e| e.to_string())?;
     let stdin_prompt = prompt_on_stdin(cli, exe);
 
     let mut cmd = tokio::process::Command::new(exe);
+    scrub_api_key_env(&mut cmd);
     cmd.args(args(cli, r, !stdin_prompt))
         .current_dir(&workdir)
         .env_remove("CLAUDECODE")
@@ -309,6 +387,8 @@ async fn ask(cli: Cli, exe: &Path, r: &Request<'_>) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    #[cfg(unix)]
+    cmd.process_group(0);
     // An npm install is a node script: its own folder first on PATH so it finds its Node.
     if let Some(dir) = exe.parent() {
         let mut dirs = vec![dir.to_path_buf()];
@@ -324,17 +404,53 @@ async fn ask(cli: Cli, exe: &Path, r: &Request<'_>) -> Result<String, String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| tf("Could not start {tool}: {error}", &[("tool", cli.name()), ("error", &e.to_string())]))?;
+    let mut running = RunningChild::register(provider, child.id().unwrap_or_default(), cli.name())?;
     if let Some(mut stdin) = child.stdin.take() {
         if stdin_prompt {
             stdin.write_all(full_prompt(r).as_bytes()).await.map_err(|e| e.to_string())?;
         }
         drop(stdin);
     }
-    let output = tokio::time::timeout(CHAT_TIMEOUT, child.wait_with_output())
+    let output = tokio::time::timeout(CHAT_TIMEOUT, async {
+        if cli == Cli::Codex {
+            let stdout = child.stdout.take().ok_or_else(|| "Codex stdout unavailable".to_string())?;
+            let stderr = child.stderr.take().ok_or_else(|| "Codex stderr unavailable".to_string())?;
+            let mut reader = BufReader::new(stdout).lines();
+            let stderr_task = tokio::spawn(async move { let mut b = Vec::new(); let mut r = BufReader::new(stderr); tokio::io::AsyncReadExt::read_to_end(&mut r, &mut b).await.map(|_| b) });
+            let mut all = Vec::new(); let mut accumulated = String::new();
+            while let Some(line) = reader.next_line().await.map_err(|e| e.to_string())? {
+                all.extend_from_slice(line.as_bytes()); all.push(b'\n');
+                if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                    if let Some(text) = codex_delta(&event, &mut accumulated) { on_delta(text); }
+                }
+            }
+            let status = child.wait().await.map_err(|e| e.to_string())?;
+            let stderr = stderr_task.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+            Ok::<_, String>((all, stderr, status.success()))
+        } else {
+            let output = child.wait_with_output().await.map_err(|e| e.to_string())?;
+            Ok((output.stdout, output.stderr, output.status.success()))
+        }
+    })
         .await
-        .map_err(|_| tf("{tool} took too long to answer.", &[("tool", cli.name())]))?
-        .map_err(|e| e.to_string())?;
-    parse(cli, &output.stdout, &output.stderr, output.status.success())
+        .map_err(|_| tf("{tool} took too long to answer.", &[("tool", cli.name())]))??;
+    running.finish();
+    parse(cli, &output.0, &output.1, output.2)
+}
+
+fn codex_delta(event: &Value, accumulated: &mut String) -> Option<String> {
+    match event["type"].as_str()? {
+        "item.completed" if event["item"]["type"] == "agent_message" => {
+            *accumulated = event["item"]["text"].as_str()?.to_string(); Some(accumulated.clone())
+        }
+        "item.delta" if event["item"]["type"] == "agent_message" => {
+            accumulated.push_str(event["delta"].as_str()?); Some(accumulated.clone())
+        }
+        "item.agent_message.delta" => {
+            accumulated.push_str(event["delta"].as_str()?); Some(accumulated.clone())
+        }
+        _ => None,
+    }
 }
 
 // ── Output formats ────────────────────────────────────────────────────────────
@@ -484,6 +600,7 @@ pub async fn send(
     model: &str,
     query: String,
     context: Option<ChatContext>,
+    mut on_delta: impl FnMut(String),
 ) -> Result<ChatReply, String> {
     let Some((cli, exe)) = installed(provider) else {
         let tool = clis_for(provider).first().map(|c| c.name()).unwrap_or(provider);
@@ -518,7 +635,7 @@ pub async fn send(
             path
         });
         let request = Request { model: None, system: &system, prompt: &prompt, web: !reads_file, no_web_policy: policy.as_deref() };
-        ask(cli, &exe, &request).await?
+        ask(cli, provider, &exe, &request, &mut on_delta).await?
     };
     // The record keeps the file's name, never its contents: later turns search the web.
     let plain = chat::plain_question(turn.first, context.as_ref(), &query);
@@ -650,6 +767,48 @@ mod tests {
     }
 
     #[test]
+    fn codex_json_deltas_ignore_unrelated_events() {
+        let mut text = String::new();
+        let lines = [
+            r#"{"type":"item.delta","item":{"type":"agent_message"},"delta":"Hello"}"#,
+            r#"{"type":"thread.started","thread_id":"t1"}"#,
+            r#"{"type":"item.delta","item":{"type":"agent_message"},"delta":" world"}"#,
+        ];
+        let mut updates = Vec::new();
+        for line in lines {
+            let event: Value = serde_json::from_str(line).unwrap();
+            if let Some(value) = codex_delta(&event, &mut text) { updates.push(value); }
+        }
+        assert_eq!(updates, ["Hello", "Hello world"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cancel_kills_the_process_group() {
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.args(["-c", "sleep 30 & bg=$!; sleep 30 & fg=$!; echo $$ $bg $fg; wait"]).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).kill_on_drop(true);
+        let mut child = cmd.spawn().unwrap();
+        let pid = child.id().unwrap();
+        let line = BufReader::new(child.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+        let pids: Vec<i32> = line.split_whitespace().map(|s| s.parse().unwrap()).collect();
+        assert_eq!(pids.len(), 3);
+        let _guard = RunningChild::register("test-cancel", pid, "test CLI").unwrap();
+        cancel("test-cancel");
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let all_gone = pids.iter().all(|pid| {
+                match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+                    Ok(stat) => stat.split_whitespace().nth(2) == Some("Z"),
+                    Err(_) => true,
+                }
+            });
+            if all_gone { break; }
+            assert!(tokio::time::Instant::now() < deadline, "a process survived cancellation");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
+    #[test]
     fn failures_say_why_and_how_to_sign_in() {
         let quota = br#"{"error":{"type":"Error","message":"Quota exceeded"}}"#;
         assert_eq!(parse(Cli::Gemini, b"", quota, false).unwrap_err(), "Quota exceeded");
@@ -688,5 +847,26 @@ mod tests {
         set(&mut s, "cursor", false);
         assert_eq!(s.chat_provider, "anthropic");
         assert_eq!(status(&s).len(), PROVIDERS.len());
+    }
+
+    #[test]
+    fn api_key_environment_names_are_scrubbed_by_policy() {
+        for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY", "MY_OPENAI_API_KEY"] {
+            assert!(should_scrub_env_name(key), "{key}");
+        }
+        assert!(!should_scrub_env_name("UNRELATED_API_KEY"));
+        assert!(!should_scrub_env_name("OPENAI_TOKEN"));
+    }
+
+    #[test]
+    fn relay_module_has_no_cli_credential_file_paths() {
+        let source = include_str!("cli_relay.rs");
+        for forbidden in [
+            [".claude", ".credentials.json"].join("/"),
+            [".codex", "auth.json"].join("/"),
+            [".gemini", "oauth_creds.json"].join("/"),
+        ] {
+            assert!(!source.contains(&forbidden), "credential path found: {forbidden}");
+        }
     }
 }

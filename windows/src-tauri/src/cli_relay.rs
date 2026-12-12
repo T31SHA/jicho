@@ -44,6 +44,10 @@ fn running() -> &'static Mutex<HashMap<String, u32>> { RUNNING.get_or_init(|| Mu
 pub(crate) struct RunningChild { key: String, pid: u32, done: bool }
 impl RunningChild {
     pub(crate) fn register(key: &str, pid: u32, tool: &str) -> Result<Self, String> {
+        // A missing id arrives as 0. Never track it: a kill aimed at 0 or 1 would hit our own process group or every process we may signal.
+        if !is_killable_pid(pid) {
+            return Err(tf("Could not start {tool}: {error}", &[("tool", tool), ("error", "no process id")]));
+        }
         let mut runs = running().lock().unwrap();
         if runs.contains_key(key) {
             kill_tree(pid);
@@ -71,10 +75,15 @@ impl Drop for RunningChild {
     }
 }
 
+/// pid 0 is our own process group and pid 1 is init: neither may ever be a kill target, and a pid above i32::MAX would wrap to a negative one.
+fn is_killable_pid(pid: u32) -> bool { pid > 1 && pid <= i32::MAX as u32 }
+
 fn kill_tree(pid: u32) {
+    if !is_killable_pid(pid) { return; }
     #[cfg(unix)] {
         let pgid = format!("-{}", pid);
-        let _ = std::process::Command::new("kill").args(["-KILL", &pgid]).status();
+        // `--` so a negative group id is never read as another option.
+        let _ = std::process::Command::new("kill").args(["-KILL", "--", &pgid]).status();
     }
     #[cfg(windows)] {
         use std::os::windows::process::CommandExt;
@@ -780,6 +789,17 @@ mod tests {
             if let Some(value) = codex_delta(&event, &mut text) { updates.push(value); }
         }
         assert_eq!(updates, ["Hello", "Hello world"]);
+    }
+
+    #[test]
+    fn pids_that_would_hit_our_own_group_are_never_tracked_or_killed() {
+        for pid in [0u32, 1, u32::MAX, i32::MAX as u32 + 1] {
+            assert!(!is_killable_pid(pid), "{pid}");
+            assert!(RunningChild::register("test-bad-pid", pid, "test CLI").is_err());
+            kill_tree(pid); // must return without signalling anything
+        }
+        assert!(running().lock().unwrap().get("test-bad-pid").is_none());
+        assert!(is_killable_pid(2) && is_killable_pid(i32::MAX as u32));
     }
 
     #[cfg(unix)]

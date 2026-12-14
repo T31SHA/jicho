@@ -458,7 +458,14 @@
     "history_export": "Exportar como texto",
     "history_export_header": "JichoBot · decisões recentes",
     "mute_agents": "Silenciar avisos de um agente",
-    "mute_agents_hint": "Os avisos de término, falha e limite dos agentes escolhidos ficam quietos. Pedidos e perguntas sempre chegam."
+    "mute_agents_hint": "Os avisos de término, falha e limite dos agentes escolhidos ficam quietos. Pedidos e perguntas sempre chegam.",
+    "pair_v2_waiting": "Aguardando seu computador…",
+    "pair_v2_check": "Confira se este código é igual ao do seu computador",
+    "pair_v2_match": "Os códigos batem",
+    "pair_v2_mismatch": "Não batem",
+    "pair_v2_complete": "Pareamento concluído",
+    "pair_v2_failed": "Falha no pareamento",
+    "pair_v2_computer": "Computador"
   },
   "plurals": {
     "widget_n_waiting": {

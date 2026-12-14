@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · недавние решения</string>
     <string name="mute_agents">Отключить уведомления агента</string>
     <string name="mute_agents_hint">Уведомления о завершении, ошибке и лимите выбранных агентов не беспокоят. Запросы и вопросы приходят всегда.</string>
+    <string name="pair_v2_waiting">Ожидание компьютера…</string>
+    <string name="pair_v2_check">Убедитесь, что этот код совпадает с кодом на компьютере</string>
+    <string name="pair_v2_match">Коды совпадают</string>
+    <string name="pair_v2_mismatch">Не совпадают</string>
+    <string name="pair_v2_complete">Сопряжение завершено</string>
+    <string name="pair_v2_failed">Не удалось выполнить сопряжение</string>
+    <string name="pair_v2_computer">Компьютер</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d ожидает</item>
         <item quantity="few">%1$d ожидают</item>

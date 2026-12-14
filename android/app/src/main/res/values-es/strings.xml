@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · decisiones recientes</string>
     <string name="mute_agents">Silenciar los avisos de un agente</string>
     <string name="mute_agents_hint">Los avisos de fin, error y límite de los agentes que elijas no suenan. Las solicitudes y las preguntas siempre llegan.</string>
+    <string name="pair_v2_waiting">Esperando a tu ordenador…</string>
+    <string name="pair_v2_check">Comprueba que este código es el mismo que en tu ordenador</string>
+    <string name="pair_v2_match">Los códigos coinciden</string>
+    <string name="pair_v2_mismatch">No coinciden</string>
+    <string name="pair_v2_complete">Emparejamiento completado</string>
+    <string name="pair_v2_failed">Error al emparejar</string>
+    <string name="pair_v2_computer">Ordenador</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d en espera</item>
         <item quantity="many">%1$d en espera</item>

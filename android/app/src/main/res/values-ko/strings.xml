@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · 최근 결정</string>
     <string name="mute_agents">에이전트 알림 음소거</string>
     <string name="mute_agents_hint">선택한 에이전트의 완료, 실패, 한도 알림을 음소거해요. 요청과 질문은 항상 전달돼요.</string>
+    <string name="pair_v2_waiting">컴퓨터를 기다리는 중…</string>
+    <string name="pair_v2_check">이 코드가 컴퓨터에 표시된 코드와 같은지 확인하세요</string>
+    <string name="pair_v2_match">코드 일치</string>
+    <string name="pair_v2_mismatch">일치하지 않음</string>
+    <string name="pair_v2_complete">페어링 완료</string>
+    <string name="pair_v2_failed">페어링 실패</string>
+    <string name="pair_v2_computer">컴퓨터</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d개 대기 중</item>
     </plurals>

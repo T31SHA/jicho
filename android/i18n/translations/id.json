@@ -458,7 +458,14 @@
     "history_export": "Ekspor sebagai teks",
     "history_export_header": "JichoBot · keputusan terbaru",
     "mute_agents": "Bisukan pemberitahuan agen",
-    "mute_agents_hint": "Pemberitahuan selesai, gagal, dan batas dari agen yang kamu pilih tetap senyap. Permintaan dan pertanyaan selalu masuk."
+    "mute_agents_hint": "Pemberitahuan selesai, gagal, dan batas dari agen yang kamu pilih tetap senyap. Permintaan dan pertanyaan selalu masuk.",
+    "pair_v2_waiting": "Menunggu komputer Anda…",
+    "pair_v2_check": "Pastikan kode ini sama dengan yang ada di komputer Anda",
+    "pair_v2_match": "Kode cocok",
+    "pair_v2_mismatch": "Tidak cocok",
+    "pair_v2_complete": "Penyandingan selesai",
+    "pair_v2_failed": "Penyandingan gagal",
+    "pair_v2_computer": "Komputer"
   },
   "plurals": {
     "widget_n_waiting": {

@@ -121,6 +121,7 @@ import org.jichobot.android.ui.RecentPanel
 import org.jichobot.android.ui.BarClearance
 import org.jichobot.android.ui.BottomBar
 import org.jichobot.android.ui.PairConfirm
+import org.jichobot.android.ui.PairingV2Screen
 import org.jichobot.android.ui.ScanScreen
 import org.jichobot.android.ui.SessionScreen
 import org.jichobot.android.ui.ChatScreen
@@ -198,6 +199,7 @@ class MainActivity : ComponentActivity() {
                                 onHistory = { screen = Screen.HISTORY }, onDiagnostics = { screen = Screen.DIAGNOSTICS },
                             )
                         }
+                        if (model.pairingV2 != null) PairingV2Screen(model)
                         }
                         if (barVisible) {
                             BottomBar(

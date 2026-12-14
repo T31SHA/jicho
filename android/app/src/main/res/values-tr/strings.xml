@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · son kararlar</string>
     <string name="mute_agents">Bir ajanın bildirimlerini sessize al</string>
     <string name="mute_agents_hint">Seçtiğin ajanların tamamlanma, başarısızlık ve sınır bildirimleri sessiz kalır. İstekler ve sorular her zaman iletilir.</string>
+    <string name="pair_v2_waiting">Bilgisayarınız bekleniyor…</string>
+    <string name="pair_v2_check">Bu kodun bilgisayarınızdakiyle aynı olduğunu kontrol edin</string>
+    <string name="pair_v2_match">Kodlar eşleşiyor</string>
+    <string name="pair_v2_mismatch">Eşleşmiyor</string>
+    <string name="pair_v2_complete">Eşleştirme tamamlandı</string>
+    <string name="pair_v2_failed">Eşleştirme başarısız</string>
+    <string name="pair_v2_computer">Bilgisayar</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d öğe bekliyor</item>
         <item quantity="other">%1$d öğe bekliyor</item>

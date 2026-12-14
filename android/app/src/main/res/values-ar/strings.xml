@@ -460,6 +460,13 @@
     <string name="history_export_header">JichoBot · القرارات الأخيرة</string>
     <string name="mute_agents">كتم إشعارات وكيل</string>
     <string name="mute_agents_hint">تبقى إشعارات الانتهاء والفشل وبلوغ الحد للوكلاء الذين تختارهم صامتة. الطلبات والأسئلة تصلك دائمًا.</string>
+    <string name="pair_v2_waiting">في انتظار الكمبيوتر…</string>
+    <string name="pair_v2_check">تأكد أن هذا الرمز مطابق للرمز على الكمبيوتر</string>
+    <string name="pair_v2_match">الرمزان متطابقان</string>
+    <string name="pair_v2_mismatch">غير متطابقين</string>
+    <string name="pair_v2_complete">اكتمل الاقتران</string>
+    <string name="pair_v2_failed">فشل الاقتران</string>
+    <string name="pair_v2_computer">الكمبيوتر</string>
     <plurals name="widget_n_waiting">
         <item quantity="zero">%1$d بالانتظار</item>
         <item quantity="one">%1$d بالانتظار</item>

@@ -8195,6 +8195,36 @@
       "ko": "이것을 고치도록 도와줘",
       "ja": "これを直すのを手伝って"
     },
+    "Stopped all agents": {
+      "zh-Hans": "已停止所有智能体",
+      "hi": "सभी एजेंट रोक दिए गए",
+      "es": "Se detuvieron todos los agentes",
+      "ar": "تم إيقاف جميع الوكلاء",
+      "fr": "Tous les agents ont été arrêtés",
+      "bn": "সব এজেন্ট থামানো হয়েছে",
+      "pt-BR": "Todos os agentes foram parados",
+      "ru": "Все агенты остановлены",
+      "id": "Semua agen dihentikan",
+      "de": "Alle Agenten wurden gestoppt",
+      "tr": "Tüm ajanlar durduruldu",
+      "ko": "모든 에이전트가 중지되었습니다",
+      "ja": "すべてのエージェントを停止しました"
+    },
+    "Nothing was running": {
+      "zh-Hans": "没有正在运行的任务",
+      "hi": "कुछ भी नहीं चल रहा था",
+      "es": "No había nada en ejecución",
+      "ar": "لم يكن هناك شيء قيد التشغيل",
+      "fr": "Rien n’était en cours d’exécution",
+      "bn": "কিছুই চলছিল না",
+      "pt-BR": "Nada estava em execução",
+      "ru": "Ничего не выполнялось",
+      "id": "Tidak ada yang sedang berjalan",
+      "de": "Nichts lief",
+      "tr": "Çalışan hiçbir şey yoktu",
+      "ko": "실행 중인 항목이 없었습니다",
+      "ja": "実行中のものはありませんでした"
+    },
     "Stop all agents": {
       "zh-Hans": "停止所有智能体",
       "hi": "सभी एजेंट रोकें",

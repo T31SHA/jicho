@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">পেয়ারিং সম্পন্ন</string>
     <string name="pair_v2_failed">পেয়ারিং ব্যর্থ হয়েছে</string>
     <string name="pair_v2_computer">কম্পিউটার</string>
+    <string name="approval_v2_risk">ঝুঁকি: %1$s</string>
+    <string name="approval_v2_digest">ইনপুট ডাইজেস্ট: %1$s</string>
+    <string name="approval_v2_source">উৎস: %1$s</string>
+    <string name="approval_v2_allow_once">একবার অনুমতি দিন</string>
+    <string name="approval_v2_allow_session">এই সেশনে অনুমতি দিন</string>
+    <string name="approval_v2_resolved">এই অনুরোধটি আর উপলব্ধ নেই।</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d টি অপেক্ষায়</item>
         <item quantity="other">%1$d টি অপেক্ষায়</item>

@@ -6,14 +6,13 @@ import org.jichobot.android.app.AndroidPairingV2Store
 import org.jichobot.android.app.Notifications
 import org.jichobot.android.link.PushRegistration
 import org.jichobot.android.link.PushCrypto
-import org.jichobot.android.core.SafeText
+import org.jichobot.android.link.PushApprovalPayload
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.INSTANCE_DEFAULT
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
-import org.json.JSONObject
 
 /** UnifiedPush lifecycle. The relay endpoint is stored only inside Keystore-encrypted preferences. */
 class JichoMessagingService : PushService() {
@@ -37,23 +36,13 @@ class JichoMessagingService : PushService() {
 
     override fun onMessage(message: PushMessage, instance: String) {
         if (instance != INSTANCE_DEFAULT) return
-        if (message.content.size > 4096) return
         if (!message.decrypted) return
         try {
-            val body = JSONObject(String(message.content, Charsets.UTF_8))
-            if (body.optString("t") != "approval.v2") return
-            val id = body.optString("id")
-            val ciphertext = body.optString("c")
-            if (id.length !in 1..64 || ciphertext.length !in 1..3000) return
+            val envelope = PushApprovalPayload.parseEnvelope(message.content) ?: return
             val enrolled = AndroidPairingV2Store(applicationContext).load() ?: return
-            val plain = PushCrypto.open(ciphertext, id, enrolled.kDev) ?: return
-            val approval = JSONObject(String(plain, Charsets.UTF_8))
-            if (approval.optString("type") != "approval.v2" || approval.optString("approval_id") != id) return
-            if (approval.optLong("expires_at", 0L) <= System.currentTimeMillis() / 1000L) return
-            val tool = approval.optJSONObject("tool") ?: return
-            val agent = approval.optString("agent").take(80)
-            val label = SafeText.requestLabel(tool.optString("name").take(64), tool.optString("command").take(2048))
-            Notifications(applicationContext).showPushApproval(agent, label, id)
+            val plain = PushCrypto.open(envelope.ciphertext, envelope.approvalId, enrolled.kDev) ?: return
+            val notice = PushApprovalPayload.parseApproval(plain, envelope.approvalId, System.currentTimeMillis() / 1000L) ?: return
+            Notifications(applicationContext).showPushApproval(notice.agent, notice.command, notice.approvalId)
         } catch (_: Exception) {
             // Malformed messages are silently discarded.
         }

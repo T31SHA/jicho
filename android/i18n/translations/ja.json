@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "一致しない",
     "pair_v2_complete": "ペアリング完了",
     "pair_v2_failed": "ペアリングに失敗しました",
-    "pair_v2_computer": "コンピュータ"
+    "pair_v2_computer": "コンピュータ",
+    "approval_v2_risk": "リスク: %1$s",
+    "approval_v2_digest": "入力ダイジェスト: %1$s",
+    "approval_v2_source": "送信元: %1$s",
+    "approval_v2_allow_once": "今回だけ許可",
+    "approval_v2_allow_session": "このセッション中は許可",
+    "approval_v2_resolved": "このリクエストはもう利用できません。"
   },
   "plurals": {
     "widget_n_waiting": {

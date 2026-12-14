@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "Não batem",
     "pair_v2_complete": "Pareamento concluído",
     "pair_v2_failed": "Falha no pareamento",
-    "pair_v2_computer": "Computador"
+    "pair_v2_computer": "Computador",
+    "approval_v2_risk": "Risco: %1$s",
+    "approval_v2_digest": "Resumo da entrada: %1$s",
+    "approval_v2_source": "Origem: %1$s",
+    "approval_v2_allow_once": "Permitir uma vez",
+    "approval_v2_allow_session": "Permitir nesta sessão",
+    "approval_v2_resolved": "Esta solicitação não está mais disponível."
   },
   "plurals": {
     "widget_n_waiting": {

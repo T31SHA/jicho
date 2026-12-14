@@ -122,6 +122,7 @@ import org.jichobot.android.ui.BarClearance
 import org.jichobot.android.ui.BottomBar
 import org.jichobot.android.ui.PairConfirm
 import org.jichobot.android.ui.PairingV2Screen
+import org.jichobot.android.ui.ApprovalV2Sheet
 import org.jichobot.android.ui.ScanScreen
 import org.jichobot.android.ui.SessionScreen
 import org.jichobot.android.ui.ChatScreen
@@ -210,11 +211,14 @@ class MainActivity : ComponentActivity() {
                         // A request for permission rises over whatever is on screen until it is decided or closed.
                         val pending = ApprovalSheetPlan.next(model.approvals, closedApproval)
                         if (pending != null && screen != Screen.SCAN) ApprovalSheet(model, pending, onAllow = ::approve, onDismiss = { closedApproval = pending.fingerprint })
+                        model.approvalV2?.let { approval ->
+                            if (screen != Screen.SCAN) ApprovalV2Sheet(approval, onDecide = { decision, scope -> model.decideV2(approval.approvalId, decision, scope, this@MainActivity) })
+                        }
                         questionPill?.let { QuestionSheet(model, it, onDismiss = { questionPill = null }, onSend = ::sendAnswer) }
                         DiffSheet(model)
                         // Pairing, chat, an approval and a question never show in screenshots or in the recent-apps card.
                         val secure = SecureScreens.needed(
-                            screen, pairing = model.mode == Mode.NONE, approvalSheetShown = pending != null && screen != Screen.SCAN,
+                            screen, pairing = model.mode == Mode.NONE, approvalSheetShown = (pending != null || model.approvalV2 != null) && screen != Screen.SCAN,
                             questionSheetShown = questionPill != null, pairConfirmShown = model.pairRequest != null,
                         )
                         SideEffect {

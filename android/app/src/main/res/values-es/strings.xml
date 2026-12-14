@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Emparejamiento completado</string>
     <string name="pair_v2_failed">Error al emparejar</string>
     <string name="pair_v2_computer">Ordenador</string>
+    <string name="approval_v2_risk">Riesgo: %1$s</string>
+    <string name="approval_v2_digest">Resumen de la entrada: %1$s</string>
+    <string name="approval_v2_source">Origen: %1$s</string>
+    <string name="approval_v2_allow_once">Permitir una vez</string>
+    <string name="approval_v2_allow_session">Permitir en esta sesión</string>
+    <string name="approval_v2_resolved">Esta solicitud ya no está disponible.</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d en espera</item>
         <item quantity="many">%1$d en espera</item>

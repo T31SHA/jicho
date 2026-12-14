@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "일치하지 않음",
     "pair_v2_complete": "페어링 완료",
     "pair_v2_failed": "페어링 실패",
-    "pair_v2_computer": "컴퓨터"
+    "pair_v2_computer": "컴퓨터",
+    "approval_v2_risk": "위험도: %1$s",
+    "approval_v2_digest": "입력 다이제스트: %1$s",
+    "approval_v2_source": "출처: %1$s",
+    "approval_v2_allow_once": "한 번 허용",
+    "approval_v2_allow_session": "이 세션 동안 허용",
+    "approval_v2_resolved": "이 요청은 더 이상 사용할 수 없습니다."
   },
   "plurals": {
     "widget_n_waiting": {

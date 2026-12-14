@@ -60,6 +60,7 @@ const fn action(id: &'static str, keys: &'static str, on: bool, ported: bool) ->
 pub const ACTIONS: &[ActionDef] = &[
     action("toggleIsland", "Ctrl+Alt+N", false, true),
     action("openChat", "Ctrl+Alt+Space", true, true),
+    action("askSelection", "Ctrl+Alt+H", true, true),
     action("goToAlert", "Ctrl+Alt+A", true, true),
     action("jumpToTerminal", "Ctrl+Alt+T", true, true),
     // Dragging Kito onto a window is not in this version.
@@ -84,6 +85,7 @@ pub fn description(id: &str) -> &'static str {
     match id {
         "toggleIsland" => n_("Open or close the island"),
         "openChat" => n_("Open the chat"),
+        "askSelection" => n_("Ask about selection"),
         "goToAlert" => n_("Go to the waiting permission or question"),
         "jumpToTerminal" => n_("Open the terminal"),
         "attachFrontWindow" => n_("Attach the front window to the chat"),
@@ -322,11 +324,142 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 /// Hands an action to the island.
 pub fn dispatch<R: Runtime>(app: &AppHandle<R>, action: &str) {
     crate::log::line(format!("shortcut {action}"));
-    if action == "wardrobeToggle" {
+    if action == "askSelection" {
+        capture_selection(app);
+    } else if action == "wardrobeToggle" {
         let _ = app.emit_to(WINDOW_LABEL, "open-wardrobe", ());
     } else {
         let _ = app.emit_to(WINDOW_LABEL, "shortcut", action.to_string());
     }
+}
+
+fn capture_selection<R: Runtime>(app: &AppHandle<R>) {
+    let foreground = crate::flow::os::foreground_app();
+    let denylist = app
+        .try_state::<crate::Shared>()
+        .map(|shared| {
+            let settings = shared.settings.lock().unwrap();
+            crate::selection::Denylist::new(settings.selection_denylist.clone())
+        })
+        .unwrap_or_default();
+    if foreground
+        .as_ref()
+        .is_some_and(|(id, name)| denylist.denies(id, name))
+    {
+        let _ = app.emit_to(WINDOW_LABEL, "selection-denied", ());
+        return;
+    }
+
+    let text = capture_selection_text();
+    match text {
+        Some(text) if !text.is_empty() => {
+            let _ = app.emit_to(
+                WINDOW_LABEL,
+                "selection-captured",
+                crate::selection::cap_selection(&text),
+            );
+        }
+        _ => {
+            let _ = app.emit_to(WINDOW_LABEL, "selection-empty", ());
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn capture_selection_text() -> Option<String> {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        match crate::selection::capture_wayland_primary().ok()? {
+            crate::selection::WaylandSelection::Selected(text) => Some(text),
+            crate::selection::WaylandSelection::Hint => None,
+        }
+    } else {
+        match crate::selection::capture_x11_primary() {
+            crate::selection::WaylandSelection::Selected(text) => Some(text),
+            crate::selection::WaylandSelection::Hint => None,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn capture_selection_text() -> Option<String> {
+    use crate::selection::{clipboard_round_trip, ClipboardSnapshot};
+    use std::time::{Duration, Instant};
+    struct Clipboard { inner: arboard::Clipboard, before: String }
+    impl ClipboardSnapshot for Clipboard {
+        type Snapshot = String;
+        type Error = String;
+        fn snapshot(&mut self) -> Result<String, String> {
+            self.before = self.inner.get_text().unwrap_or_default();
+            Ok(self.before.clone())
+        }
+        fn copy_selection(&mut self) -> Result<(), String> {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+            };
+            let inputs = [
+                INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0x11),
+                            ..Default::default()
+                        },
+                    },
+                },
+                INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0x43),
+                            ..Default::default()
+                        },
+                    },
+                },
+                INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0x43),
+                            dwFlags: KEYEVENTF_KEYUP,
+                            ..Default::default()
+                        },
+                    },
+                },
+                INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0x11),
+                            dwFlags: KEYEVENTF_KEYUP,
+                            ..Default::default()
+                        },
+                    },
+                },
+            ];
+            let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+            if sent != inputs.len() as u32 { return Err("SendInput failed".into()); }
+            let deadline = Instant::now() + Duration::from_millis(250);
+            while Instant::now() < deadline {
+                if let Ok(text) = self.inner.get_text() {
+                    if !text.is_empty() && text != self.before { return Ok(()); }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        }
+        fn read_text(&mut self) -> Result<String, String> {
+            let text = self.inner.get_text().map_err(|e| e.to_string())?;
+            Ok(if text == self.before { String::new() } else { text })
+        }
+        fn restore(&mut self, text: String) -> Result<(), String> { self.inner.set_text(text).map_err(|e| e.to_string()) }
+    }
+    let mut clipboard = Clipboard { inner: arboard::Clipboard::new().ok()?, before: String::new() };
+    clipboard_round_trip(&mut clipboard).ok()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn capture_selection_text() -> Option<String> {
+    None
 }
 
 /// Unregisters everything JichoBot holds.
@@ -688,8 +821,8 @@ mod wayland {
 mod tests {
     use super::*;
 
-    const MAC_IDS: [&str; 10] = [
-        "toggleIsland", "openChat", "goToAlert", "jumpToTerminal", "attachFrontWindow",
+    const MAC_IDS: [&str; 11] = [
+        "toggleIsland", "openChat", "askSelection", "goToAlert", "jumpToTerminal", "attachFrontWindow",
         "nextPill", "prevPill", "muteToggle", "desktopToggle", "wardrobeToggle",
     ];
 

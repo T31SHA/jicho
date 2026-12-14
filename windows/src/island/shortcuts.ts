@@ -65,6 +65,11 @@ export function runGlobalShortcut(host: ShortcutHost, action: string, resume: ()
       host.alert("prompt");
       break;
 
+    case "askSelection":
+      resume();
+      host.alert("prompt");
+      break;
+
     case "goToAlert": {
       const asking = State.tasks.find((t) => t.state === "question");
       const pending = State.pendingApproval;
@@ -190,6 +195,19 @@ function inTextField(target: EventTarget | null): boolean {
 
 export function registerShortcutHandlers(host: ShortcutHost, resume: () => void) {
   void onEvent<string>("shortcut", (action) => runGlobalShortcut(host, action, resume));
+  void onEvent<string>("selection-captured", (text) => {
+    State.selectionContext = text;
+    State.chatHistory = [];
+    resume();
+    host.alert("prompt");
+    host.takeKeyboard();
+    State.notify();
+  });
+  void onEvent<string>("selection-hint", (message) => {
+    State.noteMessage = message;
+    State.view = "note";
+    State.notify();
+  });
   // The wardrobe shortcut comes as its own event (shortcuts.rs): it opens the
   // wardrobe (kito/wardrobe.ts, views/wardrobe.ts), or closes it again.
   void onEvent<null>("open-wardrobe", () => {

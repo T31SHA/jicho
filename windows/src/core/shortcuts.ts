@@ -21,6 +21,7 @@ import { N_ } from "../i18n/i18n";
 export const SHORTCUT_TEXT = {
   toggleIsland: N_("Open or close the island"),
   openChat: N_("Open the chat"),
+  askSelection: N_("Ask about selection"),
   goToAlert: N_("Go to the waiting permission or question"),
   jumpToTerminal: N_("Open the terminal"),
   attachFrontWindow: N_("Attach the front window to the chat"),
@@ -49,6 +50,7 @@ export const SHORTCUT_TEXT = {
 export type ShortcutId =
   | "toggleIsland"
   | "openChat"
+  | "askSelection"
   | "goToAlert"
   | "jumpToTerminal"
   | "attachFrontWindow"
@@ -73,6 +75,7 @@ const def = (id: ShortcutId, defaultKeys: string, enabledByDefault: boolean, por
 export const SHORTCUTS: readonly ShortcutDef[] = [
   def("toggleIsland", "Ctrl+Alt+N", false, true),
   def("openChat", "Ctrl+Alt+Space", true, true),
+  def("askSelection", "Ctrl+Alt+H", true, true),
   def("goToAlert", "Ctrl+Alt+A", true, true),
   def("jumpToTerminal", "Ctrl+Alt+T", true, true),
   def("attachFrontWindow", "Ctrl+Alt+F", true, false),

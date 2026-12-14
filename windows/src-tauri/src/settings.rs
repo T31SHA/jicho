@@ -63,6 +63,8 @@ pub struct Settings {
     /// Global shortcuts the user changed, by action id; the others keep their
     /// default (see shortcuts.rs).
     pub shortcuts: crate::shortcuts::Bindings,
+    /// Additional app/process or window-class names where selection capture is disabled.
+    pub selection_denylist: Vec<String>,
     /// Kito's outfit, picked in the wardrobe: "auto" (dresses for the
     /// season), "none" or an outfit id — the Mac's raw values. The island reads
     /// anything it doesn't know as "auto", so the value is stored as it comes.
@@ -183,6 +185,7 @@ impl Default for Settings {
             lmstudio_url: String::new(),
             custom_url: String::new(),
             shortcuts: Default::default(),
+            selection_denylist: crate::selection::default_denylist(),
             kito_outfit: "auto".into(),
             pill_colors: BTreeMap::new(),
             language: String::new(),
@@ -487,6 +490,7 @@ mod tests {
   "lmstudioUrl": "http://127.0.0.1:1234",
   "customUrl": "https://llm.example.com",
   "shortcuts": { "openChat": { "keys": "Ctrl+Shift+K", "enabled": false } },
+  "selectionDenylist": ["1password", "bitwarden", "keepassxc", "keepass", "lastpass", "dashlane", "enpass", "proton pass"],
   "kitoOutfit": "witchHat",
   "pillColors": { "integration_claude": "#2DD4BF" },
   "language": "pt-BR",
@@ -1011,6 +1015,7 @@ mod tests {
                 "lmstudioUrl",
                 "customUrl",
                 "shortcuts",
+                "selectionDenylist",
                 "kitoOutfit",
                 "pillColors",
                 "language",

@@ -31,9 +31,18 @@ const STRINGS = {
   loading: N_("Loading models…"),
   noKey: N_("No API key — add it in Settings."),
   openSettings: N_("Open Settings"),
+  removeSelection: N_("Remove selection context"),
+  explain: N_("Explain"), summarize: N_("Summarize"), fix: N_("Fix"),
+  explainThis: N_("Explain this"), summarizeThis: N_("Summarize this"), helpFix: N_("Help me fix this"),
 };
 
 let nextId = 1;
+
+/** Quote transient highlighted text into exactly one user turn. */
+export function messageWithSelection(query: string, selection: string | null): string {
+  if (!selection) return query;
+  return `${query}\n\n> ${selection.slice(0, 20_000).replace(/\n/g, "\n> ")}`;
+}
 
 function bubble(message: ChatMessage): HTMLElement {
   if (message.role === "user") {
@@ -293,8 +302,10 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   });
 
   async function submit() {
-    const query = input.value.trim();
-    if (!query || sending) return;
+    const typed = input.value.trim();
+    if (!typed || sending) return;
+    const query = messageWithSelection(typed, State.selectionContext);
+    State.selectionContext = null;
     if (picker.isOpen) picker.close();
     input.value = "";
     sending = true;
@@ -354,11 +365,19 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     el,
     sync() {
       const file = State.droppedFile;
-      const wantChip = file?.name ?? "";
+      const wantChip = State.selectionContext ? `selection:${State.selectionContext}` : file?.name ?? "";
       if (chipRow.dataset.label !== wantChip) {
         chipRow.dataset.label = wantChip;
         clear(chipRow);
-        if (wantChip) chipRow.append(contextChip(wantChip));
+        if (State.selectionContext) {
+          const selection = State.selectionContext;
+          const row = h("div", { class: "chip" }, h("i", { class: "chip-dot" }), h("span", { text: selection.slice(0, 80) }),
+            h("button", { text: "×", title: t(STRINGS.removeSelection), onclick: () => { State.selectionContext = null; State.notify(); } }));
+          for (const [label, prompt] of [[STRINGS.explain, STRINGS.explainThis], [STRINGS.summarize, STRINGS.summarizeThis], [STRINGS.fix, STRINGS.helpFix]]) {
+            row.append(h("button", { class: "selection-action", text: t(label), onclick: () => { input.value = t(prompt); input.focus(); } }));
+          }
+          chipRow.append(row);
+        } else if (wantChip) chipRow.append(contextChip(wantChip));
       }
 
       const thinking = State.stateOverride === "thinking";

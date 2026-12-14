@@ -8,6 +8,8 @@ The signature is P-256 ECDSA with SHA-256. It signs UTF-8 canonical JSON contain
 
 Risks are `Read`, `Write`, `Exec`, `Network`, `Destructive`, and `Secret`. `Read` and `Write` do not require a biometric key; `Exec` and every higher risk do. Today the Windows/Linux phone hub opens requests at `Write` risk. The enrolled phone keys in this path are explicitly non-biometric, so this path does not claim to authorize exec-or-higher requests. The phone-link fingerprint-only path is allowed only before any key is enrolled; once a key exists, decisions require a signature from an enrolled, non-revoked key. A device-specific pairing code must name its own device key.
 
+An approval request may include `tainted` (default `false`) and `taint_reason` (optional short tool and content excerpt). These fields tell the UI that the session has already ingested remote or downloaded content. In a tainted session, policy escalates an otherwise allowed side-effect request to `ask`; explicit deny rules still win. Remote approvals for tainted sessions require the biometric P key even when the request's ordinary risk would accept a lower key.
+
 Approval ids are single use. A valid decision resolves and removes the pending request. An expired local request becomes `Deferred`; expiry never means allow. An expired remote decision also marks the request `Deferred` and is rejected as `Expired`. Deferred leaves the agent's own prompt in control. Other rejection reasons are:
 
 | Reason | When it fires |

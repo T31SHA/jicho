@@ -77,6 +77,12 @@ pub fn evaluate(rules: &[Rule], tool: &str, input: &str) -> Decision {
     if all_allowed { Decision::Allow } else { Decision::Ask }
 }
 
+/// Evaluate using the current session taint. Deny rules retain precedence.
+pub fn evaluate_for_session(rules: &[Rule], tool: &str, input: &str, session_id: &str, taint: &crate::taint::TaintTracker) -> Decision {
+    let decision = evaluate(rules, tool, input);
+    if decision == Decision::Allow && taint.is_tainted(session_id) && classify(tool, input) != Risk::Read { Decision::Ask } else { decision }
+}
+
 /// Classify a tool call for approval handling. For compound shell commands,
 /// the highest risk is returned in this order: Read < Write < Network < Exec
 /// < Destructive < Secret.
@@ -231,5 +237,21 @@ mod tests {
         assert_eq!(classify("Read", "~/.ssh/id_rsa"), Risk::Secret);
         assert_eq!(classify("Bash", "echo ok; rm -rf /tmp/x"), Risk::Destructive);
         assert_eq!(classify("Bash", "echo ok; cat .env"), Risk::Secret);
+    }
+
+    #[test]
+    fn taint_escalates_allowed_side_effects_but_not_reads_or_denies() {
+        use crate::taint::TaintTracker;
+        let mut taint = TaintTracker::new();
+        taint.record_completed("a", "WebFetch", "", "remote content");
+        let cases = [("Write", "file", Risk::Write), ("Bash", "npm test", Risk::Exec),
+            ("WebFetch", "url", Risk::Network), ("Bash", "rm -rf /tmp/x", Risk::Destructive)];
+        for (tool, input, risk) in cases {
+            assert_eq!(classify(tool, input), risk);
+            assert_eq!(evaluate_for_session(&[Rule::new(Action::Allow, tool)], tool, input, "a", &taint), Decision::Ask);
+        }
+        assert_eq!(evaluate_for_session(&[Rule::new(Action::Allow, "Read")], "Read", "file", "a", &taint), Decision::Allow);
+        assert_eq!(evaluate_for_session(&[Rule::new(Action::Deny, "Write")], "Write", "file", "a", &taint), Decision::Deny);
+        assert_eq!(evaluate_for_session(&[Rule::new(Action::Allow, "Write")], "Write", "file", "b", &taint), Decision::Allow);
     }
 }

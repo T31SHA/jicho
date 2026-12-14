@@ -827,7 +827,7 @@ mod wayland {
 mod tests {
     use super::*;
 
-    const MAC_IDS: [&str; 11] = [
+    const MAC_IDS: [&str; 12] = [
         "toggleIsland", "openChat", "askSelection", "goToAlert", "jumpToTerminal", "attachFrontWindow",
         "nextPill", "prevPill", "muteToggle", "desktopToggle", "wardrobeToggle", "killSwitch",
     ];

@@ -8194,6 +8194,21 @@
       "tr": "Bunu düzeltmeme yardım et",
       "ko": "이것을 고치도록 도와줘",
       "ja": "これを直すのを手伝って"
+    },
+    "Stop all agents": {
+      "zh-Hans": "停止所有智能体",
+      "hi": "सभी एजेंट रोकें",
+      "es": "Detener todos los agentes",
+      "ar": "إيقاف جميع الوكلاء",
+      "fr": "Arrêter tous les agents",
+      "bn": "সব এজেন্ট থামান",
+      "pt-BR": "Parar todos os agentes",
+      "ru": "Остановить всех агентов",
+      "id": "Hentikan semua agen",
+      "de": "Alle Agenten stoppen",
+      "tr": "Tüm ajanları durdur",
+      "ko": "모든 에이전트 중지",
+      "ja": "すべてのエージェントを停止"
     }
   }
 }

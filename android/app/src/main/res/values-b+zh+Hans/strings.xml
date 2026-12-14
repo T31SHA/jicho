@@ -460,13 +460,13 @@
     <string name="history_export_header">JichoBot · 最近的决定</string>
     <string name="mute_agents">静音某个代理的通知</string>
     <string name="mute_agents_hint">所选代理的完成、失败和达到上限通知将保持安静。请求和问题始终会送达。</string>
-    <string name="pair_v2_waiting">Waiting for your computer…</string>
-    <string name="pair_v2_check">Check that this code is the same as on your computer</string>
-    <string name="pair_v2_match">Codes match</string>
-    <string name="pair_v2_mismatch">They don\'t match</string>
-    <string name="pair_v2_complete">Pairing complete</string>
-    <string name="pair_v2_failed">Pairing failed</string>
-    <string name="pair_v2_computer">Computer</string>
+    <string name="pair_v2_waiting">正在等待你的电脑…</string>
+    <string name="pair_v2_check">请确认此代码与电脑上显示的一致</string>
+    <string name="pair_v2_match">代码一致</string>
+    <string name="pair_v2_mismatch">不一致</string>
+    <string name="pair_v2_complete">配对完成</string>
+    <string name="pair_v2_failed">配对失败</string>
+    <string name="pair_v2_computer">电脑</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d 个等待中</item>
     </plurals>

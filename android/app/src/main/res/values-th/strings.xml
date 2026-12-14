@@ -460,13 +460,13 @@
     <string name="history_export_header">JichoBot · การตัดสินใจล่าสุด</string>
     <string name="mute_agents">ปิดเสียงแจ้งเตือนของเอเจนต์</string>
     <string name="mute_agents_hint">ปิดเสียงแจ้งเตือนเมื่องานเสร็จ ล้มเหลว หรือถึงขีดจำกัดสำหรับเอเจนต์ที่คุณเลือก คำขอและคำถามยังคงส่งถึงคุณเสมอ</string>
-    <string name="pair_v2_waiting">Waiting for your computer…</string>
-    <string name="pair_v2_check">Check that this code is the same as on your computer</string>
-    <string name="pair_v2_match">Codes match</string>
-    <string name="pair_v2_mismatch">They don\'t match</string>
-    <string name="pair_v2_complete">Pairing complete</string>
-    <string name="pair_v2_failed">Pairing failed</string>
-    <string name="pair_v2_computer">Computer</string>
+    <string name="pair_v2_waiting">กำลังรอคอมพิวเตอร์ของคุณ…</string>
+    <string name="pair_v2_check">ตรวจสอบว่ารหัสนี้ตรงกับรหัสบนคอมพิวเตอร์ของคุณ</string>
+    <string name="pair_v2_match">รหัสตรงกัน</string>
+    <string name="pair_v2_mismatch">ไม่ตรงกัน</string>
+    <string name="pair_v2_complete">จับคู่เสร็จแล้ว</string>
+    <string name="pair_v2_failed">จับคู่ไม่สำเร็จ</string>
+    <string name="pair_v2_computer">คอมพิวเตอร์</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">รออยู่ %1$d รายการ</item>
     </plurals>

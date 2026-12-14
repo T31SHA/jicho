@@ -459,13 +459,13 @@
     "history_export_header": "JichoBot · القرارات الأخيرة",
     "mute_agents": "كتم إشعارات وكيل",
     "mute_agents_hint": "تبقى إشعارات الانتهاء والفشل وبلوغ الحد للوكلاء الذين تختارهم صامتة. الطلبات والأسئلة تصلك دائمًا.",
-    "pair_v2_waiting": "Waiting for your computer…",
-    "pair_v2_check": "Check that this code is the same as on your computer",
-    "pair_v2_match": "Codes match",
-    "pair_v2_mismatch": "They don't match",
-    "pair_v2_complete": "Pairing complete",
-    "pair_v2_failed": "Pairing failed",
-    "pair_v2_computer": "Computer"
+    "pair_v2_waiting": "في انتظار الكمبيوتر…",
+    "pair_v2_check": "تأكد أن هذا الرمز مطابق للرمز على الكمبيوتر",
+    "pair_v2_match": "الرمزان متطابقان",
+    "pair_v2_mismatch": "غير متطابقين",
+    "pair_v2_complete": "اكتمل الاقتران",
+    "pair_v2_failed": "فشل الاقتران",
+    "pair_v2_computer": "الكمبيوتر"
   },
   "plurals": {
     "widget_n_waiting": {

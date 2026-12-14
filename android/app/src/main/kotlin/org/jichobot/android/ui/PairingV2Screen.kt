@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jichobot.android.app.AppModel
 import org.jichobot.android.R
+import org.jichobot.android.core.TypeScale
 import org.jichobot.android.link.PairingV2Enrollment
 
 @Composable

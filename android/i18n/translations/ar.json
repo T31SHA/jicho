@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "غير متطابقين",
     "pair_v2_complete": "اكتمل الاقتران",
     "pair_v2_failed": "فشل الاقتران",
-    "pair_v2_computer": "الكمبيوتر"
+    "pair_v2_computer": "الكمبيوتر",
+    "approval_v2_risk": "الخطورة: %1$s",
+    "approval_v2_digest": "ملخص المدخلات: %1$s",
+    "approval_v2_source": "المصدر: %1$s",
+    "approval_v2_allow_once": "السماح مرة واحدة",
+    "approval_v2_allow_session": "السماح طوال الجلسة",
+    "approval_v2_resolved": "لم يعد هذا الطلب متاحًا."
   },
   "plurals": {
     "widget_n_waiting": {

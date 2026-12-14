@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Pareamento concluído</string>
     <string name="pair_v2_failed">Falha no pareamento</string>
     <string name="pair_v2_computer">Computador</string>
+    <string name="approval_v2_risk">Risco: %1$s</string>
+    <string name="approval_v2_digest">Resumo da entrada: %1$s</string>
+    <string name="approval_v2_source">Origem: %1$s</string>
+    <string name="approval_v2_allow_once">Permitir uma vez</string>
+    <string name="approval_v2_allow_session">Permitir nesta sessão</string>
+    <string name="approval_v2_resolved">Esta solicitação não está mais disponível.</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d esperando</item>
         <item quantity="many">%1$d esperando</item>

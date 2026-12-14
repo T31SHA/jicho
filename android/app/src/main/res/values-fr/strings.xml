@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Association terminée</string>
     <string name="pair_v2_failed">Échec de l\'association</string>
     <string name="pair_v2_computer">Ordinateur</string>
+    <string name="approval_v2_risk">Risque : %1$s</string>
+    <string name="approval_v2_digest">Empreinte de l\'entrée : %1$s</string>
+    <string name="approval_v2_source">Source : %1$s</string>
+    <string name="approval_v2_allow_once">Autoriser une fois</string>
+    <string name="approval_v2_allow_session">Autoriser pour la session</string>
+    <string name="approval_v2_resolved">Cette demande n\'est plus disponible.</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d en attente</item>
         <item quantity="many">%1$d en attente</item>

@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Kopplung abgeschlossen</string>
     <string name="pair_v2_failed">Kopplung fehlgeschlagen</string>
     <string name="pair_v2_computer">Rechner</string>
+    <string name="approval_v2_risk">Risiko: %1$s</string>
+    <string name="approval_v2_digest">Eingabe-Prüfsumme: %1$s</string>
+    <string name="approval_v2_source">Quelle: %1$s</string>
+    <string name="approval_v2_allow_once">Einmal erlauben</string>
+    <string name="approval_v2_allow_session">Für diese Sitzung erlauben</string>
+    <string name="approval_v2_resolved">Diese Anfrage ist nicht mehr verfügbar.</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d wartet</item>
         <item quantity="other">%1$d warten</item>

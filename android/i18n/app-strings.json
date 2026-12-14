@@ -466,7 +466,13 @@
     "pair_v2_mismatch": "They don't match",
     "pair_v2_complete": "Pairing complete",
     "pair_v2_failed": "Pairing failed",
-    "pair_v2_computer": "Computer"
+    "pair_v2_computer": "Computer",
+    "approval_v2_risk": "Risk: %1$s",
+    "approval_v2_digest": "Input digest: %1$s",
+    "approval_v2_source": "Source: %1$s",
+    "approval_v2_allow_once": "Allow once",
+    "approval_v2_allow_session": "Allow for session",
+    "approval_v2_resolved": "This request is no longer available."
   },
   "plurals": {
     "widget_n_waiting": {

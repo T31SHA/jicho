@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "মিলছে না",
     "pair_v2_complete": "পেয়ারিং সম্পন্ন",
     "pair_v2_failed": "পেয়ারিং ব্যর্থ হয়েছে",
-    "pair_v2_computer": "কম্পিউটার"
+    "pair_v2_computer": "কম্পিউটার",
+    "approval_v2_risk": "ঝুঁকি: %1$s",
+    "approval_v2_digest": "ইনপুট ডাইজেস্ট: %1$s",
+    "approval_v2_source": "উৎস: %1$s",
+    "approval_v2_allow_once": "একবার অনুমতি দিন",
+    "approval_v2_allow_session": "এই সেশনে অনুমতি দিন",
+    "approval_v2_resolved": "এই অনুরোধটি আর উপলব্ধ নেই।"
   },
   "plurals": {
     "widget_n_waiting": {

@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "Stimmen nicht überein",
     "pair_v2_complete": "Kopplung abgeschlossen",
     "pair_v2_failed": "Kopplung fehlgeschlagen",
-    "pair_v2_computer": "Rechner"
+    "pair_v2_computer": "Rechner",
+    "approval_v2_risk": "Risiko: %1$s",
+    "approval_v2_digest": "Eingabe-Prüfsumme: %1$s",
+    "approval_v2_source": "Quelle: %1$s",
+    "approval_v2_allow_once": "Einmal erlauben",
+    "approval_v2_allow_session": "Für diese Sitzung erlauben",
+    "approval_v2_resolved": "Diese Anfrage ist nicht mehr verfügbar."
   },
   "plurals": {
     "widget_n_waiting": {

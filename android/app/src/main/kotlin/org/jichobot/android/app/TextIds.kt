@@ -472,6 +472,12 @@ internal object TextIds {
         "pair_v2_complete" to R.string.pair_v2_complete,
         "pair_v2_failed" to R.string.pair_v2_failed,
         "pair_v2_computer" to R.string.pair_v2_computer,
+        "approval_v2_risk" to R.string.approval_v2_risk,
+        "approval_v2_digest" to R.string.approval_v2_digest,
+        "approval_v2_source" to R.string.approval_v2_source,
+        "approval_v2_allow_once" to R.string.approval_v2_allow_once,
+        "approval_v2_allow_session" to R.string.approval_v2_allow_session,
+        "approval_v2_resolved" to R.string.approval_v2_resolved,
     )
 
     val plurals: Map<String, Int> = mapOf(

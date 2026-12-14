@@ -192,8 +192,20 @@ class Notifications(private val context: Context) {
 
     /** A sealed push wakes a closed app without adding an unauthenticated approve or deny action. */
     fun showPushApproval(agentName: String, approvalText: String, approvalId: String) {
-        val channel = CH_APPROVAL_QUIET
+        val channel = ApprovalChannels.STANDARD_ID
+        nm.createNotificationChannel(
+            NotificationChannel(channel, context.getString(R.string.channel_approvals), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.channel_approvals_description)
+            },
+        )
         val text = SafeText.prose(approvalText).take(240)
+        fun launch(codeKey: String): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_APPROVAL_ID, approvalId)
+            return PendingIntent.getActivity(context, NotificationIds.requestCode("push:$codeKey:$approvalId"), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
         val publicVersion = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_kito).setContentTitle(context.getString(R.string.approval_title))
             .setContentText(context.getString(R.string.notif_unlock)).build()
@@ -204,7 +216,11 @@ class Notifications(private val context: Context) {
             .setContentText(text.ifBlank { context.getString(R.string.approval_title) })
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion).setAutoCancel(true)
-            .setContentIntent(open(null, false, NotificationIds.requestCode("push:$approvalId"))).build()
+            .setTimeoutAfter(org.jichobot.android.link.Protocol.APPROVAL_TTL_MS)
+            .setContentIntent(launch("open"))
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.approval_v2_allow_once), launch("allow")).build())
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.action_deny), launch("deny")).build())
+            .build()
         runCatching { nm.notify("push:$approvalId", NotificationIds.APPROVAL_ID, notification) }
     }
 
@@ -276,6 +292,7 @@ class Notifications(private val context: Context) {
         const val ACTION_DENY = "org.jichobot.android.DENY"
         const val EXTRA_FP = "fingerprint"
         const val EXTRA_ALLOW = "allow"
+        const val EXTRA_APPROVAL_ID = "approval_id"
     }
 }
 

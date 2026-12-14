@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "मेल नहीं खाते",
     "pair_v2_complete": "पेयरिंग पूरी हुई",
     "pair_v2_failed": "पेयरिंग विफल रही",
-    "pair_v2_computer": "कंप्यूटर"
+    "pair_v2_computer": "कंप्यूटर",
+    "approval_v2_risk": "जोखिम: %1$s",
+    "approval_v2_digest": "इनपुट डाइजेस्ट: %1$s",
+    "approval_v2_source": "स्रोत: %1$s",
+    "approval_v2_allow_once": "एक बार अनुमति दें",
+    "approval_v2_allow_session": "इस सत्र के लिए अनुमति दें",
+    "approval_v2_resolved": "यह अनुरोध अब उपलब्ध नहीं है।"
   },
   "plurals": {
     "widget_n_waiting": {

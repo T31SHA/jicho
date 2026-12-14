@@ -145,6 +145,8 @@ export interface Settings {
   customUrl: string;
   /** Global shortcuts the user changed, by action id (see core/shortcuts.ts). */
   shortcuts: Bindings;
+  /** Additional process or window-class names excluded from selection capture. */
+  selectionDenylist: string[];
   /**
    * Kito's outfit: "auto" (dresses for the season), "none" or an outfit id.
    * Same raw values as the Mac's "kitoOutfit"; read it through parseOutfit.
@@ -207,6 +209,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lmstudioUrl: "",
   customUrl: "",
   shortcuts: {},
+  selectionDenylist: ["1password", "bitwarden", "keepassxc", "keepass", "lastpass", "dashlane", "enpass", "proton pass"],
   kitoOutfit: DEFAULT_OUTFIT,
   pillColors: {},
   language: "",
@@ -245,6 +248,8 @@ class AppState {
   dropSessionTarget: string | null = null;
 
   promptContext: PromptContext | null = null;
+  /** Transient text captured by Ask about selection; consumed by one chat send. */
+  selectionContext: string | null = null;
   droppedFile: { name: string; path: string } | null = null;
   noteMessage: string | null = null;
   searchResult: SearchResult | null = null;

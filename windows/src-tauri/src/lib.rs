@@ -38,6 +38,7 @@ mod platform;
 mod portal;
 mod recap;
 mod route;
+mod selection;
 mod secrets;
 mod session_window;
 mod settings;

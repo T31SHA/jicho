@@ -12,12 +12,19 @@ import {
   parseKeys, pillByNumber, recordPress,
 } from "../src/core/shortcuts.ts";
 import { registerShortcutHandlers, runGlobalShortcut, runIslandKey } from "../src/island/shortcuts.ts";
+import { messageWithSelection } from "../src/views/chat.ts";
 import { DEFAULT_SETTINGS, State } from "../src/core/state.ts";
 
 const MAC_IDS = [
-  "toggleIsland", "openChat", "goToAlert", "jumpToTerminal", "attachFrontWindow",
+  "toggleIsland", "openChat", "askSelection", "goToAlert", "jumpToTerminal", "attachFrontWindow",
   "nextPill", "prevPill", "muteToggle", "desktopToggle", "wardrobeToggle",
 ];
+
+test("selection context is quoted and capped on the outgoing message", () => {
+  assert.equal(messageWithSelection("Explain", "a\nb"), "Explain\n\n> a\n> b");
+  assert.equal(messageWithSelection("Hello", null), "Hello");
+  assert.equal(messageWithSelection("Q", "x".repeat(20_050)).length, 20_005);
+});
 
 // ── Defaults (testDefaultsExhaustive, testAllDefaultsHaveModifier, testNoDefaultDuplicates) ──
 
@@ -79,7 +86,7 @@ test("only the island toggle is off by default; the one not ported yet is reserv
     assert.equal(d.ported, d.id !== "attachFrontWindow", d.id);
   }
   assert.deepEqual(activeKeys({}).map(([id]) => id), [
-    "openChat", "goToAlert", "jumpToTerminal", "nextPill", "prevPill", "muteToggle", "desktopToggle",
+    "openChat", "askSelection", "goToAlert", "jumpToTerminal", "nextPill", "prevPill", "muteToggle", "desktopToggle",
     "wardrobeToggle",
   ]);
   // The Mac's ⌃⌥D, on the same letter.

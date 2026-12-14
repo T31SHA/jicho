@@ -167,6 +167,8 @@ pub async fn send(
     let Some(key) = secrets::get(KEY) else {
         return Err(t("API key missing. Open settings."));
     };
+    // Refuse a priced API-key chat before changing history or sending it.
+    crate::route::check_chat_cap(chat::ANTHROPIC, (chat::system_prompt(true).len() + query.len()) / 4)?;
     let endpoint = endpoint()?;
 
     let turn = chat.begin(chat::ANTHROPIC);
@@ -175,6 +177,8 @@ pub async fn send(
 
     let response = call(&endpoint, &key, &body).await?;
     let (blocks, text) = interpret(&response)?;
+    let usage = response.get("usage").and_then(|u| Some((u.get("input_tokens")?.as_u64()?, u.get("output_tokens")?.as_u64()?)));
+    crate::route::record_chat_usage(chat::ANTHROPIC, usage, body.to_string().len() / 4, text.len() / 4);
 
     // Store the whole content — tool_use / tool_result blocks included — so the
     // next turn has the right context.
@@ -215,6 +219,8 @@ pub async fn complete(model: &str, system: &str, user: &str, max_tokens: u32, ti
 /// (content blocks and stop_reason).
 pub async fn voice_turn(model: &str, system: &str, messages: &[Value], tools: &[Value]) -> Result<Value, String> {
     let key = secrets::get(KEY).ok_or_else(|| t("API key missing. Open settings."))?;
+    let estimate = (system.len() + serde_json::to_string(messages).unwrap_or_default().len()) / 4;
+    crate::route::check_chat_cap(chat::ANTHROPIC, estimate)?;
     let endpoint = endpoint()?;
     let body = json!({
         "model": model,
@@ -223,7 +229,13 @@ pub async fn voice_turn(model: &str, system: &str, messages: &[Value], tools: &[
         "messages": messages,
         "tools": tools,
     });
-    call_with_timeout(&endpoint, &key, &body, Duration::from_secs(45)).await
+    let response = call_with_timeout(&endpoint, &key, &body, Duration::from_secs(45)).await?;
+    let usage = response.get("usage").and_then(|u| Some((u.get("input_tokens")?.as_u64()?, u.get("output_tokens")?.as_u64()?)));
+    let output_estimate = response.get("content").and_then(Value::as_array).map_or(0, |blocks| {
+        blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).map(|s| s.len()).sum::<usize>() / 4
+    });
+    crate::route::record_chat_usage(chat::ANTHROPIC, usage, body.to_string().len() / 4, output_estimate);
+    Ok(response)
 }
 
 async fn call(endpoint: &Url, key: &str, body: &Value) -> Result<Value, String> {

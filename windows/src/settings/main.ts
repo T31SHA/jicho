@@ -4,7 +4,7 @@
 // island's settings are drawn here, one Notch page at a time.
 
 import "./settings.css";
-import { Bridge, onEvent, type HookPreview, type HookStatus, type ShortcutsReport, type SubscriptionStatus } from "../core/bridge";
+import { Bridge, onEvent, spendGet, spendSetCap, type HookPreview, type HookStatus, type ShortcutsReport, type SpendStatus, type SubscriptionStatus } from "../core/bridge";
 import { CUSTOM_SERVER_KEY, providerDef, urlExposure } from "../core/providers";
 import {
   ISLAND_SHORTCUTS, SHORTCUTS, SHORTCUT_TEXT, activeKeys, displayKeys, duplicates, effective,
@@ -28,6 +28,7 @@ import { whatsappSection } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
 import { updateRows, updatesListener } from "./updates";
 import { colorDot } from "./colors";
+import { spendDisplay } from "../core/spend";
 import { renderDiff, statusDot } from "./parts";
 import {
   LANGUAGES, N_, isRtl, onLanguageChange, resolveLanguage, setLanguage, systemLanguages, t, tn,
@@ -510,6 +511,65 @@ function apiSection(hasKey: boolean, relay: boolean): HTMLElement {
     h("div", { class: "row" }, h("label", { text: t("API key") }), field, saveBtn, clearBtn),
     model.element,
     feedback,
+  );
+}
+
+// ── Monthly API-key spend cap ─────────────────────────────────────────────────
+
+function monthlySpendSection(): HTMLElement {
+  const summary = h("div", { class: "hint", text: t("Loading monthly spend…") });
+  const meter = h("div", {
+    role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0",
+    style: "height:8px;background:#292b30;border-radius:8px;overflow:hidden",
+  });
+  const fill = h("div", { style: "height:100%;width:0%;background:var(--green);transition:width .2s" });
+  meter.append(fill);
+  const cap = h("input", { type: "number", min: "0", step: "0.01", placeholder: t("No cap"), style: "width:140px" }) as HTMLInputElement;
+  const feedback = h("div", { class: "hint" });
+  const save = h("button", { class: "primary", text: t("Save") });
+  const update = (status: SpendStatus) => {
+    const display = spendDisplay(status);
+    summary.textContent = display.cap === null
+      ? t("Spent this month: ${spent} (no cap)", { spent: display.spent })
+      : t("Spent this month: ${spent} of ${cap}", { spent: display.spent, cap: display.cap });
+    cap.value = display.cap ?? "";
+    fill.style.width = `${display.percent}%`;
+    fill.style.background = display.level === "danger" ? "var(--red)" : display.level === "warning" ? "var(--amber)" : "var(--green)";
+    meter.setAttribute("aria-valuenow", String(Math.round(display.percent)));
+  };
+  void spendGet().then((status) => { if (status) update(status); });
+  save.addEventListener("click", async () => {
+    feedback.className = "hint";
+    feedback.textContent = "";
+    const raw = cap.value.trim();
+    const parsed = raw === "" ? null : Number(raw);
+    if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) {
+      feedback.className = "notice err";
+      feedback.textContent = t("Enter a valid non-negative USD amount, or leave it empty for no cap.");
+      return;
+    }
+    save.setAttribute("disabled", "true");
+    try {
+      const next = await spendSetCap(parsed);
+      if (next) update(next);
+      else {
+        feedback.className = "notice err";
+        feedback.textContent = t("Could not save monthly cap.");
+      }
+    } catch (err) {
+      feedback.className = "notice err";
+      feedback.textContent = String(err).replace(/^Error:\s*/, "");
+    } finally {
+      save.removeAttribute("disabled");
+    }
+  });
+  return h("section", {},
+    h("h2", { text: t("Monthly AI spend") }),
+    summary,
+    meter,
+    h("div", { class: "row" }, h("label", { text: t("Monthly cap (USD)") }), cap, save),
+    feedback,
+    h("div", { class: "hint", text: t("At 100%, priced API-key calls are refused before they are sent.") }),
   );
 }
 
@@ -1561,7 +1621,7 @@ async function render() {
     general: () => [generalSection()],
     pills: () => [activePillsSection(connected)],
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)],
+    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), monthlySpendSection(), localSection(customKey)],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
     phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
     shortcuts: () => [shortcutsSection(shortcutReport)],

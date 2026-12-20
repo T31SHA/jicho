@@ -6,6 +6,8 @@ import { h, svg, clear, dot } from "./dom";
 import { ICONS } from "./icons";
 import { State, type AgentTask } from "../core/state";
 import { Bridge } from "../core/bridge";
+import { FlowBridge } from "../core/flow";
+import { findNextUp, minutesUntil, readBookings, type Booking } from "../core/calendar";
 import { isComingSoon, pillDefinition } from "../core/pills";
 import { refreshHookPills } from "../island/integrations";
 import { readActivity, readPulse, readStats } from "../core/github";
@@ -346,10 +348,11 @@ function notionCard(): HTMLElement {
 
 // ── Cal.com ───────────────────────────────────────────────────────────────────
 
+const skippedBookings = new Set<string>();
+
 function calcomCard(openDetail: () => void): HTMLElement {
-  const bookings = arr("integration_calcom", "bookings")
-    .slice()
-    .sort((a, b) => new Date(String(a.start)).getTime() - new Date(String(b.start)).getTime());
+  const bookings = readBookings(get("integration_calcom").bookings) ?? [];
+  const next = findNextUp(bookings, Date.now(), skippedBookings);
   const rows = h("div", { class: "int-rows tight" });
   if (bookings.length === 0) {
     rows.append(h("div", { class: "int-empty", text: t("No calls scheduled") }));
@@ -368,8 +371,36 @@ function calcomCard(openDetail: () => void): HTMLElement {
       ),
     );
   }
-  return h("div", { class: "int-card" }, header("#C9956A", "Cal.com", t("Schedule")), rows,
+  const card = h("div", { class: "int-card" }, header("#C9956A", "Cal.com", t("Schedule")));
+  if (next) card.append(nextUpBlock(next));
+  card.append(rows,
     h("div", { class: "int-actions" }, h("button", { class: "link-btn", text: t("Details"), onclick: openDetail })));
+  return card;
+}
+
+function nextUpBlock(booking: Booking): HTMLElement {
+  const block = h("div", { class: "int-next-up" });
+  const minutes = minutesUntil(booking, Date.now());
+  block.append(h("div", { class: "int-next-label", text: `${t("Next up")} · ${minutes > 0 ? t("Starts in {minutes} min", { minutes }) : t("In progress")}` }),
+    h("div", { class: "int-name", text: booking.title || t("Meeting") }));
+  const actions = h("div", { class: "int-actions" });
+  if (booking.meetingUrl) actions.append(h("button", { class: "link-btn", text: t("Join"), onclick: () => void Bridge.openUrl(booking.meetingUrl) }));
+  let consent: HTMLElement | null = null;
+  actions.append(h("button", { class: "link-btn", text: t("Record locally"), onclick: () => {
+    if (consent) return;
+    const hint = h("span", { class: "int-ago" });
+    consent = h("div", { class: "int-consent" }, h("span", { text: t("Tell everyone on the call before recording. Audio stays on this computer.") }),
+      h("div", { class: "int-actions" },
+        h("button", { class: "link-btn", text: t("Start recording"), onclick: async () => {
+          try { await FlowBridge.startNote(); hint.textContent = t("Recording started"); }
+          catch { hint.textContent = t("Could not start recording"); }
+        } }),
+        h("button", { class: "link-btn", text: t("Cancel"), onclick: () => { consent?.remove(); consent = null; } })), hint);
+    block.append(consent);
+  } }));
+  actions.append(h("button", { class: "link-btn", text: t("Skip"), onclick: () => { skippedBookings.add(booking.id); block.remove(); } }));
+  block.append(actions);
+  return block;
 }
 
 // ── n8n ───────────────────────────────────────────────────────────────────────

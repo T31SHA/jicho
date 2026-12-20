@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readBookings, dayKey, monthDays } from "../src/core/calendar.ts";
+import { readBookings, dayKey, monthDays, findNextUp, minutesUntil, isSafeJoinUrl } from "../src/core/calendar.ts";
 import { calendarDetail } from "../src/views/calendar.ts";
 import { installFakeDom } from "./fakedom.mjs";
 
@@ -20,6 +20,38 @@ test("invalid booking data is an error, distinct from a calendar without booking
   assert.equal(readBookings({}), null);
   assert.equal(readBookings([{ id: "1", start: "invalid", end: "invalid" }]), null);
   assert.equal(readBookings([{ id: "1", start: "2026-10-28T13:00:00Z", end: "2026-10-28T12:00:00Z" }]), null);
+});
+
+test("Next up respects the ten minute window, active interval, skips and earliest start", () => {
+  const at = (minutes) => new Date(1_000_000 + minutes * 60000);
+  const booking = (id, start, end = start + 30) => ({ id, start: at(start), end: at(end), title: id, meetingUrl: "",
+    attendeeName: "", attendeeEmail: "", attendeeNotes: "" });
+  const now = 1_000_000;
+  assert.equal(findNextUp([booking("late", 11)], now), null);
+  assert.equal(findNextUp([booking("edge", 10)], now)?.id, "edge");
+  assert.equal(findNextUp([booking("active", -5, 5)], now)?.id, "active");
+  assert.equal(findNextUp([booking("ended", -5, 0)], now), null);
+  assert.equal(findNextUp([booking("skip", 1)], now, new Set(["skip"])), null);
+  assert.equal(findNextUp([booking("later", 5), booking("earlier", 2)], now)?.id, "earlier");
+});
+
+test("countdown rounds up and join URLs require safe HTTPS", () => {
+  const booking = { id: "x", title: "", start: new Date(61000), end: new Date(120000), meetingUrl: "",
+    attendeeName: "", attendeeEmail: "", attendeeNotes: "" };
+  assert.equal(minutesUntil(booking, 0), 2);
+  assert.equal(minutesUntil(booking, 61000), 0);
+  assert.equal(isSafeJoinUrl("https://meet.example/room"), true);
+  assert.equal(isSafeJoinUrl("http://meet.example"), false);
+  assert.equal(isSafeJoinUrl("javascript:alert(1)"), false);
+  assert.equal(isSafeJoinUrl("https://meet.example/a b"), false);
+  assert.equal(isSafeJoinUrl(`https://${"a".repeat(2042)}`), false);
+});
+
+test("readBookings keeps valid meeting URLs and empties unsafe or missing values", () => {
+  const base = { id: "1", start: "2026-10-28T12:00:00Z", end: "2026-10-28T12:30:00Z" };
+  assert.equal(readBookings([{ ...base, meetingUrl: "https://meet.example/room" }])[0].meetingUrl, "https://meet.example/room");
+  assert.equal(readBookings([{ ...base, meetingUrl: "javascript:bad" }])[0].meetingUrl, "");
+  assert.equal(readBookings([base])[0].meetingUrl, "");
 });
 
 test("month, day and booking navigation preserve notes as text and stay inside the fetched range", () => {

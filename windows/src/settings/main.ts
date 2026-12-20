@@ -24,7 +24,7 @@ import { FLOW_PAGE_RENDERERS } from "../hub/pages";
 import { claudeModelControl } from "./claude-models";
 import { agentsSection } from "./agents";
 import { phoneSection } from "./phone";
-import { formatAuditRow } from "./audit-format";
+import { formatAuditJsonl, formatAuditRow } from "./audit-format";
 import { whatsappSection } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
 import { updateRows, updatesListener } from "./updates";
@@ -1028,6 +1028,23 @@ function auditSection(): HTMLElement {
   const status = h("div", {});
   const body = h("div", {});
   const button = h("button", { text: t("Verify chain") });
+  const exportButton = h("button", { text: t("Export JSONL") });
+  exportButton.addEventListener("click", async () => {
+    exportButton.setAttribute("disabled", "true"); clear(status);
+    try {
+      const rows = await Bridge.auditRecent(500) ?? [];
+      if (rows.length === 0) {
+        status.append(h("div", { class: "notice", text: t("No audit entries to export.") }));
+        return;
+      }
+      const jsonl = formatAuditJsonl(rows);
+      const url = URL.createObjectURL(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }));
+      const link = h("a", { href: url, download: "jicho-audit.jsonl" });
+      document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      status.append(h("div", { class: "notice ok", text: t("Exported {count} entries.", { count: rows.length }) }));
+    } catch (err) { status.append(h("div", { class: "notice err", text: String(err).replace(/^Error:\s*/, "") })); }
+    finally { exportButton.removeAttribute("disabled"); }
+  });
   button.addEventListener("click", async () => {
     button.setAttribute("disabled", "true"); clear(status);
     try { status.append(h("div", { class: "notice ok", text: String(await Bridge.auditVerify() ?? "") })); }
@@ -1044,7 +1061,7 @@ function auditSection(): HTMLElement {
     )); }
     table.append(rowsEl); body.append(table);
   }).catch((err) => body.append(h("div", { class: "notice err", text: String(err).replace(/^Error:\s*/, "") })));
-  return h("section", {}, h("h2", {}, h("span", { text: t("Audit log") })), button, status, body);
+  return h("section", {}, h("h2", {}, h("span", { text: t("Audit log") })), button, exportButton, status, body);
 }
 
 // ── General section ───────────────────────────────────────────────────────────

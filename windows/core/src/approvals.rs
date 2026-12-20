@@ -9,11 +9,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 /// How dangerous the tool call is. `exec` and above need a biometric key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Risk {
     Read,
     Write,
@@ -35,7 +36,7 @@ pub enum Scope {
     Session,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApprovalReq {
     pub id: String,
     pub nonce_hex: String,
@@ -43,6 +44,10 @@ pub struct ApprovalReq {
     pub risk: Risk,
     pub created_at: i64,
     pub expires_at: i64,
+    #[serde(default)]
+    pub tainted: bool,
+    #[serde(default)]
+    pub taint_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +95,7 @@ struct Pending {
     input_digest_hex: String,
     risk: Risk,
     expires_at: i64,
+    tainted: bool,
 }
 
 /// Decisions for the requests this process has seen. Not saved yet.
@@ -140,15 +146,21 @@ impl ApprovalEngine {
     }
 
     pub fn request_for(&mut self, id: impl Into<String>, input: &[u8], risk: Risk, nonce: [u8; 16], now: i64, ttl: i64) -> ApprovalReq {
+        self.request_for_tainted(id, input, risk, nonce, now, ttl, None)
+    }
+
+    /// Open a request with optional session taint context.
+    pub fn request_for_tainted(&mut self, id: impl Into<String>, input: &[u8], risk: Risk, nonce: [u8; 16], now: i64, ttl: i64, taint_reason: Option<String>) -> ApprovalReq {
         let id = id.into();
         let nonce_hex = hex(&nonce);
         let input_digest_hex = Self::digest(input);
         let expires_at = now.saturating_add(ttl.max(1));
         self.pending.insert(
             id.clone(),
-            Pending { nonce_hex: nonce_hex.clone(), input_digest_hex: input_digest_hex.clone(), risk, expires_at },
+            Pending { nonce_hex: nonce_hex.clone(), input_digest_hex: input_digest_hex.clone(), risk, expires_at, tainted: taint_reason.is_some() },
         );
-        ApprovalReq { id, nonce_hex, input_digest_hex, risk, created_at: now, expires_at }
+        let tainted = taint_reason.is_some();
+        ApprovalReq { id, nonce_hex, input_digest_hex, risk, created_at: now, expires_at, tainted, taint_reason }
     }
 
     pub fn resolve_local(&mut self, id: &str, allow: bool, scope: Scope, now: i64) -> Result<Resolution, RejectReason> {
@@ -197,7 +209,7 @@ impl ApprovalEngine {
         if device.revoked {
             return Err(RejectReason::Revoked);
         }
-        if pending.risk.needs_biometric() && !device.biometric {
+        if (pending.risk.needs_biometric() || pending.tainted) && !device.biometric {
             return Err(RejectReason::WeakKeyForRisk);
         }
         if !verify_signature(&device.public_key, &decision.canonical(), &decision.sig) {
@@ -372,6 +384,18 @@ mod tests {
         assert_eq!(engine.resolve_remote(&decision, 110).unwrap_err(), RejectReason::Revoked);
         assert_eq!(engine.resolve_remote(&decision, 110).unwrap_err(), RejectReason::Revoked);
         let _ = device;
+    }
+
+    #[test]
+    fn a_low_key_cannot_allow_a_tainted_request_even_at_read_risk() {
+        let (device, pair) = make_device(false);
+        let mut engine = ApprovalEngine::new();
+        engine.add_device(device);
+        let req = engine.request_for_tainted("tainted", b"read", Risk::Read, [6; 16], 100, 600, Some("WebFetch: remote text".into()));
+        assert!(req.tainted);
+        assert_eq!(req.taint_reason.as_deref(), Some("WebFetch: remote text"));
+        let decision = signed(&pair, &req, "allow", Scope::Once);
+        assert_eq!(engine.resolve_remote(&decision, 101).unwrap_err(), RejectReason::WeakKeyForRisk);
     }
 
     #[test]

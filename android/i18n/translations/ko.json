@@ -458,7 +458,20 @@
     "history_export": "텍스트로 내보내기",
     "history_export_header": "JichoBot · 최근 결정",
     "mute_agents": "에이전트 알림 음소거",
-    "mute_agents_hint": "선택한 에이전트의 완료, 실패, 한도 알림을 음소거해요. 요청과 질문은 항상 전달돼요."
+    "mute_agents_hint": "선택한 에이전트의 완료, 실패, 한도 알림을 음소거해요. 요청과 질문은 항상 전달돼요.",
+    "pair_v2_waiting": "컴퓨터를 기다리는 중…",
+    "pair_v2_check": "이 코드가 컴퓨터에 표시된 코드와 같은지 확인하세요",
+    "pair_v2_match": "코드 일치",
+    "pair_v2_mismatch": "일치하지 않음",
+    "pair_v2_complete": "페어링 완료",
+    "pair_v2_failed": "페어링 실패",
+    "pair_v2_computer": "컴퓨터",
+    "approval_v2_risk": "위험도: %1$s",
+    "approval_v2_digest": "입력 다이제스트: %1$s",
+    "approval_v2_source": "출처: %1$s",
+    "approval_v2_allow_once": "한 번 허용",
+    "approval_v2_allow_session": "이 세션 동안 허용",
+    "approval_v2_resolved": "이 요청은 더 이상 사용할 수 없습니다."
   },
   "plurals": {
     "widget_n_waiting": {

@@ -105,6 +105,16 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
 }
 
 #[tauri::command]
+fn audit_recent(limit: usize) -> Result<Vec<audit::AuditRow>, String> {
+    audit::recent(limit.min(500))
+}
+
+#[tauri::command]
+fn audit_verify() -> Result<String, String> {
+    audit::verify_file(&audit::path())
+}
+
+#[tauri::command]
 fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
     let (settings, screen_changed, autostart_changed, shortcuts_changed) = {
         let mut current = shared.settings.lock().unwrap();
@@ -941,6 +951,8 @@ pub fn run() {
         .manage(pipe::HookSessions::default())
         .invoke_handler(tauri::generate_handler![
             boot,
+            audit_recent,
+            audit_verify,
             provider_registry,
             route::routes_get,
             route::routes_set,

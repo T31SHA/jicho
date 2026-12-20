@@ -236,6 +236,8 @@ export interface PhoneAnswersStatus {
 export const Bridge = {
   boot: () => call<BootInfo>("boot"),
   killSwitchEngage: () => call<number>("kill_switch_engage"),
+  auditRecent: (limit: number) => call<{ atMs: number; source: string; approvalId: string; decision: string }[]>("audit_recent", { limit }),
+  auditVerify: () => call<string>("audit_verify"),
   /** The system's languages as the webview sees them, for Rust's own texts (i18n.rs). */
   setSystemLanguages: (languages: string[]) => call<void>("set_system_languages", { languages }),
 

@@ -1,4 +1,19 @@
 import type { AgentTask } from "../core/state";
+import { State } from "../core/state";
+import { onEvent } from "../core/bridge";
+import { t } from "../i18n/i18n";
+
+export function killSwitchMessage(count: number): string {
+  return count > 0 ? t("Stopped all agents") : t("Nothing was running");
+}
+
+export function registerKillSwitchHandler(): void {
+  void onEvent<number>("kill-switch-engaged", (count) => {
+    State.noteMessage = killSwitchMessage(count);
+    State.view = "note";
+    State.notify();
+  });
+}
 
 /** Agent pills, including one created for a session that was not declared. */
 export function listedSessions(tasks: AgentTask[]): AgentTask[] {

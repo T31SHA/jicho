@@ -70,6 +70,7 @@ pub const ACTIONS: &[ActionDef] = &[
     action("muteToggle", "Ctrl+Alt+S", true, true),
     action("desktopToggle", "Ctrl+Alt+D", true, true),
     action("wardrobeToggle", "Ctrl+Alt+G", true, true),
+    action("killSwitch", "Ctrl+Alt+K", true, true),
 ];
 
 pub fn find(id: &str) -> Option<&'static ActionDef> {
@@ -94,6 +95,7 @@ pub fn description(id: &str) -> &'static str {
         "muteToggle" => n_("Mute or unmute Kito"),
         "desktopToggle" => n_("Send Kito to the desktop"),
         "wardrobeToggle" => n_("Open the wardrobe"),
+        "killSwitch" => n_("Stop all agents"),
         _ => "JichoBot",
     }
 }
@@ -326,6 +328,10 @@ pub fn dispatch<R: Runtime>(app: &AppHandle<R>, action: &str) {
     crate::log::line(format!("shortcut {action}"));
     if action == "askSelection" {
         capture_selection(app);
+    } else if action == "killSwitch" {
+        let count = crate::kill_switch::engage();
+        let _ = app.emit_to(WINDOW_LABEL, "kill-switch-engaged", count);
+        let _ = crate::audit::record("kill-switch", "kill-switch", &format!("stopped:{count}"));
     } else if action == "wardrobeToggle" {
         let _ = app.emit_to(WINDOW_LABEL, "open-wardrobe", ());
     } else {
@@ -821,9 +827,9 @@ mod wayland {
 mod tests {
     use super::*;
 
-    const MAC_IDS: [&str; 11] = [
+    const MAC_IDS: [&str; 12] = [
         "toggleIsland", "openChat", "askSelection", "goToAlert", "jumpToTerminal", "attachFrontWindow",
-        "nextPill", "prevPill", "muteToggle", "desktopToggle", "wardrobeToggle",
+        "nextPill", "prevPill", "muteToggle", "desktopToggle", "wardrobeToggle", "killSwitch",
     ];
 
     fn never(_: &Shortcut) -> Option<String> {

@@ -8674,6 +8674,51 @@
       "tr": "Eşleştirmeyi yükselt",
       "ko": "페어링 업그레이드",
       "ja": "ペアリングをアップグレード"
+    },
+    "Export JSONL": {
+      "zh-Hans": "导出 JSONL",
+      "hi": "JSONL निर्यात करें",
+      "es": "Exportar JSONL",
+      "ar": "تصدير JSONL",
+      "fr": "Exporter JSONL",
+      "bn": "JSONL রপ্তানি করুন",
+      "pt-BR": "Exportar JSONL",
+      "ru": "Экспортировать JSONL",
+      "id": "Ekspor JSONL",
+      "de": "JSONL exportieren",
+      "tr": "JSONL dışa aktar",
+      "ko": "JSONL 내보내기",
+      "ja": "JSONLを書き出す"
+    },
+    "No audit entries to export.": {
+      "zh-Hans": "没有可导出的审计条目。",
+      "hi": "निर्यात करने के लिए कोई ऑडिट प्रविष्टि नहीं है।",
+      "es": "No hay entradas de auditoría para exportar.",
+      "ar": "لا توجد إدخالات تدقيق لتصديرها.",
+      "fr": "Aucune entrée d’audit à exporter.",
+      "bn": "রপ্তানির জন্য কোনো অডিট এন্ট্রি নেই।",
+      "pt-BR": "Não há entradas de auditoria para exportar.",
+      "ru": "Нет записей аудита для экспорта.",
+      "id": "Tidak ada entri audit untuk diekspor.",
+      "de": "Keine Audit-Einträge zum Exportieren.",
+      "tr": "Dışa aktarılacak denetim kaydı yok.",
+      "ko": "내보낼 감사 항목이 없습니다.",
+      "ja": "エクスポートする監査エントリがありません。"
+    },
+    "Exported {count} entries.": {
+      "zh-Hans": "已导出 {count} 条记录。",
+      "hi": "{count} प्रविष्टियाँ निर्यात की गईं।",
+      "es": "Se exportaron {count} entradas.",
+      "ar": "تم تصدير {count} إدخالًا.",
+      "fr": "{count} entrées exportées.",
+      "bn": "{count}টি এন্ট্রি রপ্তানি করা হয়েছে।",
+      "pt-BR": "{count} entradas exportadas.",
+      "ru": "Экспортировано записей: {count}.",
+      "id": "{count} entri diekspor.",
+      "de": "{count} Einträge exportiert.",
+      "tr": "{count} kayıt dışa aktarıldı.",
+      "ko": "항목 {count}개를 내보냈습니다.",
+      "ja": "{count} 件のエントリをエクスポートしました。"
     }
   }
 }

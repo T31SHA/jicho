@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "Tidak cocok",
     "pair_v2_complete": "Penyandingan selesai",
     "pair_v2_failed": "Penyandingan gagal",
-    "pair_v2_computer": "Komputer"
+    "pair_v2_computer": "Komputer",
+    "approval_v2_risk": "Risiko: %1$s",
+    "approval_v2_digest": "Ringkasan input: %1$s",
+    "approval_v2_source": "Sumber: %1$s",
+    "approval_v2_allow_once": "Izinkan sekali",
+    "approval_v2_allow_session": "Izinkan untuk sesi ini",
+    "approval_v2_resolved": "Permintaan ini sudah tidak tersedia."
   },
   "plurals": {
     "widget_n_waiting": {

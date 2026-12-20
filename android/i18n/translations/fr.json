@@ -465,7 +465,13 @@
     "pair_v2_mismatch": "Ils ne correspondent pas",
     "pair_v2_complete": "Association terminée",
     "pair_v2_failed": "Échec de l'association",
-    "pair_v2_computer": "Ordinateur"
+    "pair_v2_computer": "Ordinateur",
+    "approval_v2_risk": "Risque : %1$s",
+    "approval_v2_digest": "Empreinte de l'entrée : %1$s",
+    "approval_v2_source": "Source : %1$s",
+    "approval_v2_allow_once": "Autoriser une fois",
+    "approval_v2_allow_session": "Autoriser pour la session",
+    "approval_v2_resolved": "Cette demande n'est plus disponible."
   },
   "plurals": {
     "widget_n_waiting": {

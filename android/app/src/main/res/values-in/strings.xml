@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Penyandingan selesai</string>
     <string name="pair_v2_failed">Penyandingan gagal</string>
     <string name="pair_v2_computer">Komputer</string>
+    <string name="approval_v2_risk">Risiko: %1$s</string>
+    <string name="approval_v2_digest">Ringkasan input: %1$s</string>
+    <string name="approval_v2_source">Sumber: %1$s</string>
+    <string name="approval_v2_allow_once">Izinkan sekali</string>
+    <string name="approval_v2_allow_session">Izinkan untuk sesi ini</string>
+    <string name="approval_v2_resolved">Permintaan ini sudah tidak tersedia.</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d menunggu</item>
     </plurals>

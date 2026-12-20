@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">Сопряжение завершено</string>
     <string name="pair_v2_failed">Не удалось выполнить сопряжение</string>
     <string name="pair_v2_computer">Компьютер</string>
+    <string name="approval_v2_risk">Риск: %1$s</string>
+    <string name="approval_v2_digest">Хеш ввода: %1$s</string>
+    <string name="approval_v2_source">Источник: %1$s</string>
+    <string name="approval_v2_allow_once">Разрешить один раз</string>
+    <string name="approval_v2_allow_session">Разрешить на сеанс</string>
+    <string name="approval_v2_resolved">Этот запрос больше недоступен.</string>
     <plurals name="widget_n_waiting">
         <item quantity="one">%1$d ожидает</item>
         <item quantity="few">%1$d ожидают</item>

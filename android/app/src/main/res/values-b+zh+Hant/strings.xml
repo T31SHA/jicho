@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">配對完成</string>
     <string name="pair_v2_failed">配對失敗</string>
     <string name="pair_v2_computer">電腦</string>
+    <string name="approval_v2_risk">風險：%1$s</string>
+    <string name="approval_v2_digest">輸入摘要：%1$s</string>
+    <string name="approval_v2_source">來源：%1$s</string>
+    <string name="approval_v2_allow_once">允許一次</string>
+    <string name="approval_v2_allow_session">本次工作階段內允許</string>
+    <string name="approval_v2_resolved">此請求已無法使用。</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d 項等待中</item>
     </plurals>

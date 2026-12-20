@@ -467,6 +467,12 @@
     <string name="pair_v2_complete">จับคู่เสร็จแล้ว</string>
     <string name="pair_v2_failed">จับคู่ไม่สำเร็จ</string>
     <string name="pair_v2_computer">คอมพิวเตอร์</string>
+    <string name="approval_v2_risk">ความเสี่ยง: %1$s</string>
+    <string name="approval_v2_digest">ไดเจสต์อินพุต: %1$s</string>
+    <string name="approval_v2_source">แหล่งที่มา: %1$s</string>
+    <string name="approval_v2_allow_once">อนุญาตครั้งเดียว</string>
+    <string name="approval_v2_allow_session">อนุญาตตลอดเซสชัน</string>
+    <string name="approval_v2_resolved">คำขอนี้ไม่พร้อมใช้งานแล้ว</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">รออยู่ %1$d รายการ</item>
     </plurals>

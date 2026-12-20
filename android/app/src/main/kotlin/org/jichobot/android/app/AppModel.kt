@@ -95,6 +95,8 @@ class AppModel(private val context: Context) : LinkListener {
     var desktopName by mutableStateOf<String?>(null); private set
     var sessions by mutableStateOf<List<SessionInfo>>(emptyList()); private set
     var approvals by mutableStateOf<List<ApprovalRequest>>(emptyList()); private set
+    var approvalV2 by mutableStateOf<org.jichobot.android.link.ApprovalsV2.Approval?>(null); private set
+    private val approvalSeen = org.jichobot.android.link.ApprovalSeen()
     /** Questions Claude Code asks that this phone may answer (only with the `answers` capability); kept in memory, never written. */
     var questions by mutableStateOf<List<QuestionRequest>>(emptyList()); private set
     var message by mutableStateOf<String?>(null)
@@ -831,6 +833,17 @@ class AppModel(private val context: Context) : LinkListener {
     }
 
     override fun onRawLine(line: String) {
+        org.jichobot.android.link.ApprovalsV2.withdrawalApprovalId(line)?.let { id ->
+            main.post {
+                if (approvalV2?.approvalId == id) {
+                    approvalV2 = null
+                    message = context.getString(R.string.approval_v2_resolved)
+                }
+            }
+        }
+        org.jichobot.android.link.ApprovalsV2.parseApproval(line)?.let { approval ->
+            if (approvalSeen.markIfNew(approval.approvalId)) main.post { approvalV2 = approval }
+        }
         val active = enrollment
         if (active != null && active.snapshot.state != org.jichobot.android.link.PairingV2Enrollment.State.DONE && active.snapshot.state != org.jichobot.android.link.PairingV2Enrollment.State.FAILED) {
             active.onServerLine(line)
@@ -839,6 +852,61 @@ class AppModel(private val context: Context) : LinkListener {
                 if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.FAILED) { (link as? LinkClient)?.stop(); link = null; store.clearPairing() }
                 if (active.snapshot.state == org.jichobot.android.link.PairingV2Enrollment.State.DONE) registerPush()
             }
+        }
+    }
+
+    /** Signs a v2 decision with the risk-selected Keystore key after the platform BiometricPrompt authenticates it. */
+    fun decideV2(id: String, decision: String, scope: String, activity: android.app.Activity) {
+        val approval = approvalV2?.takeIf { it.approvalId == id } ?: run {
+            message = context.getString(R.string.approval_v2_resolved)
+            return
+        }
+        if (decision !in setOf("allow", "deny") || scope !in org.jichobot.android.link.ApprovalV2Policy.allowedScopes(approval)) return
+        val enrolled = pairingV2Store.load()
+        if (enrolled == null) {
+            message = context.getString(R.string.approval_v2_resolved)
+            approvalV2 = null
+            return
+        }
+        val alias = org.jichobot.android.link.ApprovalV2Policy.keyAlias(approval.risk)
+        fun freshSignature(): java.security.Signature? = runCatching { org.jichobot.android.link.ApprovalKeysV2.signature(alias) }.getOrNull()
+        // P (auth-per-use) always initialises and is unlocked through the CryptoObject. P_low (time-bound) may refuse to
+        // initialise outside its validity window; then authenticate first and initialise it afterwards.
+        val initial = freshSignature()
+        val callback = object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                if (approvalV2?.approvalId != id) {
+                    message = context.getString(R.string.approval_v2_resolved)
+                    return
+                }
+                val signature = result.cryptoObject?.signature ?: freshSignature()
+                val frame = signature?.let { sig ->
+                    runCatching {
+                        org.jichobot.android.link.DecisionV2Frame.signed(
+                            approval.approvalId, approval.nonce, decision, enrolled.deviceId,
+                            approval.inputDigest, sig, scope,
+                        )
+                    }.getOrNull()
+                }
+                val sent = frame != null && (link as? LinkClient)?.sendRawLine(frame) == true
+                if (!sent) main.post { message = context.getString(R.string.msg_link_error) }
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                val cancelled = errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                    errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                if (!cancelled) main.post { message = errString.toString() }
+            }
+        }
+        val prompt = android.hardware.biometrics.BiometricPrompt.Builder(activity)
+            .setTitle(context.getString(R.string.approval_title))
+            .setSubtitle(approval.command.take(80))
+            .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build()
+        if (initial != null) {
+            prompt.authenticate(android.hardware.biometrics.BiometricPrompt.CryptoObject(initial), android.os.CancellationSignal(), activity.mainExecutor, callback)
+        } else {
+            prompt.authenticate(android.os.CancellationSignal(), activity.mainExecutor, callback)
         }
     }
 

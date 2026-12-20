@@ -101,16 +101,24 @@ fn parse_page(value: &Value) -> Result<(Vec<Value>, Option<String>), String> {
         let notes = &booking["bookingFieldsResponses"]["notes"];
         let notes = notes.as_str().or_else(|| notes["value"].as_str()).filter(|s| !s.is_empty())
             .or_else(|| booking["description"].as_str());
+        let meeting_url = [booking["meetingUrl"].as_str(), booking["location"].as_str(),
+            booking["metadata"]["videoCallUrl"].as_str()].into_iter().flatten()
+            .find(|url| safe_meeting_url(url));
         bookings.push(json!({"id":id,"title":booking["title"].as_str().unwrap_or(""),"start":start,"end":end,
             "status":booking["status"].as_str().unwrap_or(""),
             "attendeeName":attendee.and_then(|a| a["name"].as_str()),
-            "attendeeEmail":attendee.and_then(|a| a["email"].as_str()),"attendeeNotes":notes}));
+            "attendeeEmail":attendee.and_then(|a| a["email"].as_str()),"attendeeNotes":notes,"meetingUrl":meeting_url}));
     }
     let has_more = value["pagination"]["hasMore"].as_bool().ok_or_else(invalid)?;
     let next = if has_more {
         Some(value["pagination"]["nextCursor"].as_str().filter(|s| !s.is_empty() && s.len() <= 4096).ok_or_else(invalid)?.to_owned())
     } else { None };
     Ok((bookings, next))
+}
+
+fn safe_meeting_url(url: &str) -> bool {
+    url.len() <= 2048 && url.starts_with("https://") && !url.chars().any(char::is_whitespace)
+        && !url.chars().any(char::is_control)
 }
 
 #[cfg(test)]
@@ -132,5 +140,20 @@ mod tests {
         reply["status"] = json!("error");
         assert!(parse_page(&reply).is_err());
         assert!(parse_page(&json!({"status":"success","data":[]})).is_err());
+    }
+
+    #[test]
+    fn meeting_url_keeps_only_safe_https_links_in_priority_order() {
+        let reply = json!({"status":"success","data":[
+            {"id":1,"start":"2026-10-28T12:00:00Z","end":"2026-10-28T12:30:00Z","meetingUrl":"https://meet.example/a"},
+            {"id":2,"start":"2026-10-28T12:00:00Z","end":"2026-10-28T12:30:00Z","meetingUrl":"http://bad","location":"https://meet.example/b"},
+            {"id":3,"start":"2026-10-28T12:00:00Z","end":"2026-10-28T12:30:00Z","meetingUrl":"javascript:bad"},
+            {"id":4,"start":"2026-10-28T12:00:00Z","end":"2026-10-28T12:30:00Z","meetingUrl":"https://bad.example/a b"}
+        ],"pagination":{"hasMore":false}});
+        let (bookings, _) = parse_page(&reply).unwrap();
+        assert_eq!(bookings[0]["meetingUrl"], "https://meet.example/a");
+        assert_eq!(bookings[1]["meetingUrl"], "https://meet.example/b");
+        assert!(bookings[2]["meetingUrl"].is_null());
+        assert!(bookings[3]["meetingUrl"].is_null());
     }
 }

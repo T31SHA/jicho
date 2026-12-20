@@ -1,6 +1,13 @@
 export interface Booking {
   id: string; title: string; start: Date; end: Date;
   attendeeName: string; attendeeEmail: string; attendeeNotes: string;
+  meetingUrl: string;
+}
+
+export const NEXT_UP_WINDOW_MS = 10 * 60 * 1000;
+
+export function isSafeJoinUrl(url: string): boolean {
+  return url.length <= 2048 && url.startsWith("https://") && !/[\s\u0000-\u001f\u007f-\u009f]/u.test(url);
 }
 
 /** Invalid data must not appear as an empty, successfully loaded calendar. */
@@ -13,9 +20,20 @@ export function readBookings(value: unknown): Booking[] | null {
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) return null;
     const text = (key: string) => typeof raw[key] === "string" ? raw[key] : "";
     out.push({ id: raw.id, title: text("title"), start, end, attendeeName: text("attendeeName"),
-      attendeeEmail: text("attendeeEmail"), attendeeNotes: text("attendeeNotes") });
+      attendeeEmail: text("attendeeEmail"), attendeeNotes: text("attendeeNotes"),
+      meetingUrl: isSafeJoinUrl(text("meetingUrl")) ? text("meetingUrl") : "" });
   }
   return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+export function findNextUp(bookings: readonly Booking[], nowMs: number, skippedIds: ReadonlySet<string> = new Set()): Booking | null {
+  return bookings.filter((booking) => !skippedIds.has(booking.id) && booking.start.getTime() <= nowMs + NEXT_UP_WINDOW_MS
+    && booking.end.getTime() > nowMs).reduce<Booking | null>((earliest, booking) =>
+      !earliest || booking.start.getTime() < earliest.start.getTime() ? booking : earliest, null);
+}
+
+export function minutesUntil(booking: Booking, nowMs: number): number {
+  return Math.max(0, Math.ceil((booking.start.getTime() - nowMs) / 60000));
 }
 
 /** Local calendar dates, independent of UTC offset and daylight-saving transitions. */

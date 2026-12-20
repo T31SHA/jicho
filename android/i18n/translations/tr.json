@@ -458,7 +458,20 @@
     "history_export": "Metin olarak dışa aktar",
     "history_export_header": "JichoBot · son kararlar",
     "mute_agents": "Bir ajanın bildirimlerini sessize al",
-    "mute_agents_hint": "Seçtiğin ajanların tamamlanma, başarısızlık ve sınır bildirimleri sessiz kalır. İstekler ve sorular her zaman iletilir."
+    "mute_agents_hint": "Seçtiğin ajanların tamamlanma, başarısızlık ve sınır bildirimleri sessiz kalır. İstekler ve sorular her zaman iletilir.",
+    "pair_v2_waiting": "Bilgisayarınız bekleniyor…",
+    "pair_v2_check": "Bu kodun bilgisayarınızdakiyle aynı olduğunu kontrol edin",
+    "pair_v2_match": "Kodlar eşleşiyor",
+    "pair_v2_mismatch": "Eşleşmiyor",
+    "pair_v2_complete": "Eşleştirme tamamlandı",
+    "pair_v2_failed": "Eşleştirme başarısız",
+    "pair_v2_computer": "Bilgisayar",
+    "approval_v2_risk": "Risk düzeyi: %1$s",
+    "approval_v2_digest": "Girdi özeti: %1$s",
+    "approval_v2_source": "Kaynak: %1$s",
+    "approval_v2_allow_once": "Bir kez izin ver",
+    "approval_v2_allow_session": "Bu oturum için izin ver",
+    "approval_v2_resolved": "Bu istek artık geçerli değil."
   },
   "plurals": {
     "widget_n_waiting": {

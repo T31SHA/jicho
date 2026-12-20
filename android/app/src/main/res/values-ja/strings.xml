@@ -460,6 +460,19 @@
     <string name="history_export_header">JichoBot · 最近の判断</string>
     <string name="mute_agents">エージェントの通知をミュート</string>
     <string name="mute_agents_hint">選択したエージェントの完了、失敗、上限到達の通知をミュートします。リクエストと質問は常に届きます。</string>
+    <string name="pair_v2_waiting">コンピュータを待っています…</string>
+    <string name="pair_v2_check">このコードがコンピュータに表示されたものと同じか確認してください</string>
+    <string name="pair_v2_match">コードが一致</string>
+    <string name="pair_v2_mismatch">一致しない</string>
+    <string name="pair_v2_complete">ペアリング完了</string>
+    <string name="pair_v2_failed">ペアリングに失敗しました</string>
+    <string name="pair_v2_computer">コンピュータ</string>
+    <string name="approval_v2_risk">リスク: %1$s</string>
+    <string name="approval_v2_digest">入力ダイジェスト: %1$s</string>
+    <string name="approval_v2_source">送信元: %1$s</string>
+    <string name="approval_v2_allow_once">今回だけ許可</string>
+    <string name="approval_v2_allow_session">このセッション中は許可</string>
+    <string name="approval_v2_resolved">このリクエストはもう利用できません。</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d 件が待機中</item>
     </plurals>

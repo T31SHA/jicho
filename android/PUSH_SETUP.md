@@ -10,4 +10,6 @@ The distributor returns an HTTPS endpoint to the app. The app stores it in Keyst
 
 Endpoint URLs are capability credentials and must not be logged or exposed. Cloudflare Workers cannot resolve DNS, so private-address checks on hostnames are best-effort and DNS rebinding cannot be checked; the relay rejects unsafe schemes, userinfo, fragments, known private names, and private IP literals.
 
-The connector is `org.unifiedpush.android:connector:3.3.6`. There is no Android SDK in this worktree, so full Android compilation and device verification are unavailable.
+The Android app uses `org.unifiedpush.android:connector:3.3.6`; no Firebase, Google Play Services, or `google-services.json` is used. Once v2 enrollment finishes, it registers the UnifiedPush endpoint with the relay. Endpoint rotation re-registers it; unpair unregisters it best-effort. Incoming sealed payloads are opened with the enrolled device key and rejected on any parse, authentication, or expiry error before notification content is built.
+
+Live link approvals continue to work independently of push. Push currently opens the app on notification tap; actionable Allow and Deny actions, and the approval.v2 biometric decision sheet, still need app integration. Android SDK and device verification are still required.

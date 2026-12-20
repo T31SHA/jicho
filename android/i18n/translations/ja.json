@@ -458,7 +458,20 @@
     "history_export": "テキストとして書き出す",
     "history_export_header": "JichoBot · 最近の判断",
     "mute_agents": "エージェントの通知をミュート",
-    "mute_agents_hint": "選択したエージェントの完了、失敗、上限到達の通知をミュートします。リクエストと質問は常に届きます。"
+    "mute_agents_hint": "選択したエージェントの完了、失敗、上限到達の通知をミュートします。リクエストと質問は常に届きます。",
+    "pair_v2_waiting": "コンピュータを待っています…",
+    "pair_v2_check": "このコードがコンピュータに表示されたものと同じか確認してください",
+    "pair_v2_match": "コードが一致",
+    "pair_v2_mismatch": "一致しない",
+    "pair_v2_complete": "ペアリング完了",
+    "pair_v2_failed": "ペアリングに失敗しました",
+    "pair_v2_computer": "コンピュータ",
+    "approval_v2_risk": "リスク: %1$s",
+    "approval_v2_digest": "入力ダイジェスト: %1$s",
+    "approval_v2_source": "送信元: %1$s",
+    "approval_v2_allow_once": "今回だけ許可",
+    "approval_v2_allow_session": "このセッション中は許可",
+    "approval_v2_resolved": "このリクエストはもう利用できません。"
   },
   "plurals": {
     "widget_n_waiting": {

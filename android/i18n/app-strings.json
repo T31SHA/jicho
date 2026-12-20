@@ -459,7 +459,20 @@
     "history_export": "Export as text",
     "history_export_header": "JichoBot · recent decisions",
     "mute_agents": "Mute an agent's notices",
-    "mute_agents_hint": "Finished, failed and limit notices of the agents you pick stay quiet. Requests and questions always come through."
+    "mute_agents_hint": "Finished, failed and limit notices of the agents you pick stay quiet. Requests and questions always come through.",
+    "pair_v2_waiting": "Waiting for your computer…",
+    "pair_v2_check": "Check that this code is the same as on your computer",
+    "pair_v2_match": "Codes match",
+    "pair_v2_mismatch": "They don't match",
+    "pair_v2_complete": "Pairing complete",
+    "pair_v2_failed": "Pairing failed",
+    "pair_v2_computer": "Computer",
+    "approval_v2_risk": "Risk: %1$s",
+    "approval_v2_digest": "Input digest: %1$s",
+    "approval_v2_source": "Source: %1$s",
+    "approval_v2_allow_once": "Allow once",
+    "approval_v2_allow_session": "Allow for session",
+    "approval_v2_resolved": "This request is no longer available."
   },
   "plurals": {
     "widget_n_waiting": {

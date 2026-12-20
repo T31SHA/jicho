@@ -458,7 +458,20 @@
     "history_export": "Exporter en texte",
     "history_export_header": "JichoBot · décisions récentes",
     "mute_agents": "Rendre muet un agent",
-    "mute_agents_hint": "Les notices de fin, d'échec et de limite des agents choisis restent silencieuses. Les demandes et les questions arrivent toujours."
+    "mute_agents_hint": "Les notices de fin, d'échec et de limite des agents choisis restent silencieuses. Les demandes et les questions arrivent toujours.",
+    "pair_v2_waiting": "En attente de votre ordinateur…",
+    "pair_v2_check": "Vérifiez que ce code est identique à celui de votre ordinateur",
+    "pair_v2_match": "Les codes correspondent",
+    "pair_v2_mismatch": "Ils ne correspondent pas",
+    "pair_v2_complete": "Association terminée",
+    "pair_v2_failed": "Échec de l'association",
+    "pair_v2_computer": "Ordinateur",
+    "approval_v2_risk": "Risque : %1$s",
+    "approval_v2_digest": "Empreinte de l'entrée : %1$s",
+    "approval_v2_source": "Source : %1$s",
+    "approval_v2_allow_once": "Autoriser une fois",
+    "approval_v2_allow_session": "Autoriser pour la session",
+    "approval_v2_resolved": "Cette demande n'est plus disponible."
   },
   "plurals": {
     "widget_n_waiting": {

@@ -24,6 +24,7 @@ import { FLOW_PAGE_RENDERERS } from "../hub/pages";
 import { claudeModelControl } from "./claude-models";
 import { agentsSection } from "./agents";
 import { phoneSection } from "./phone";
+import { formatAuditRow } from "./audit-format";
 import { whatsappSection } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
 import { updateRows, updatesListener } from "./updates";
@@ -1083,6 +1084,29 @@ function whatsappSections(): HTMLElement[] {
   })];
 }
 
+function auditSection(): HTMLElement {
+  const status = h("div", {});
+  const body = h("div", {});
+  const button = h("button", { text: t("Verify chain") });
+  button.addEventListener("click", async () => {
+    button.setAttribute("disabled", "true"); clear(status);
+    try { status.append(h("div", { class: "notice ok", text: String(await Bridge.auditVerify() ?? "") })); }
+    catch (err) { status.append(h("div", { class: "notice err", text: String(err).replace(/^Error:\s*/, "") })); }
+    finally { button.removeAttribute("disabled"); }
+  });
+  void Bridge.auditRecent(50).then((rows) => {
+    const table = h("table", { class: "simple-table" });
+    const head = h("tr", {}, ...[N_("Time"), N_("Source"), N_("Decision"), N_("Approval ID")].map((label) => h("th", { text: t(label) })));
+    table.append(h("thead", {}, head));
+    const rowsEl = h("tbody", {});
+    for (const raw of rows ?? []) { const row = formatAuditRow(raw); rowsEl.append(h("tr", {},
+      h("td", { text: row.time }), h("td", { text: t(row.source) }), h("td", { text: t(row.decision) }), h("td", { text: row.approvalId }),
+    )); }
+    table.append(rowsEl); body.append(table);
+  }).catch((err) => body.append(h("div", { class: "notice err", text: String(err).replace(/^Error:\s*/, "") })));
+  return h("section", {}, h("h2", {}, h("span", { text: t("Audit log") })), button, status, body);
+}
+
 // ── General section ───────────────────────────────────────────────────────────
 
 /**
@@ -1623,7 +1647,7 @@ async function render() {
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
     chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), monthlySpendSection(), localSection(customKey)],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
-    phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
+    phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings), auditSection()],
     shortcuts: () => [shortcutsSection(shortcutReport)],
   };
   root.append(...(sections[notchPage]?.() ?? []));

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ring::digest::{digest, SHA256};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::{log, platform};
@@ -35,6 +35,30 @@ struct Stored {
     hash: String,
     prev: String,
     source: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditRow { pub at_ms: i64, pub source: String, pub approval_id: String, pub decision: String }
+
+pub fn recent(limit: usize) -> Result<Vec<AuditRow>, String> {
+    recent_file(&path(), limit)
+}
+
+fn recent_file(path: &Path, limit: usize) -> Result<Vec<AuditRow>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err.to_string()),
+    };
+    let mut rows = Vec::new();
+    for line in lines(&text)? {
+        let row: Stored = serde_json::from_str(&line).map_err(|_| "audit log contains an invalid row".to_string())?;
+        rows.push(AuditRow { at_ms: row.at_ms, source: row.source, approval_id: row.approval_id, decision: row.decision });
+    }
+    rows.reverse();
+    rows.truncate(limit.min(500));
+    Ok(rows)
 }
 
 /// Records one allow or deny. A problem here is logged and does not stop the decision.
@@ -275,6 +299,21 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("jicho-audit-{n}"));
         fs::create_dir_all(&dir).unwrap();
         dir.join("audit.jsonl")
+    }
+
+    #[test]
+    fn recent_rows_are_newest_first_and_limited_and_verify_reports_tampering() {
+        let path = temp();
+        append_at(&path, "island", "req-1", "allow", 1_000).unwrap();
+        append_at(&path, "phone", "req-2", "deny", 2_000).unwrap();
+        append_at(&path, "island", "req-3", "allow", 3_000).unwrap();
+        let rows = recent_file(&path, 2).unwrap();
+        assert_eq!(rows.iter().map(|r| r.at_ms).collect::<Vec<_>>(), vec![3_000, 2_000]);
+        assert_eq!(verify_file(&path).unwrap().contains("3 lines check out"), true);
+        let text = fs::read_to_string(&path).unwrap().replace("req-2", "req-x");
+        fs::write(&path, text).unwrap();
+        assert!(verify_file(&path).unwrap_err().contains("line 2 was changed"));
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

@@ -460,6 +460,19 @@
     <string name="history_export_header">JichoBot · keputusan terbaru</string>
     <string name="mute_agents">Bisukan pemberitahuan agen</string>
     <string name="mute_agents_hint">Pemberitahuan selesai, gagal, dan batas dari agen yang kamu pilih tetap senyap. Permintaan dan pertanyaan selalu masuk.</string>
+    <string name="pair_v2_waiting">Menunggu komputer Anda…</string>
+    <string name="pair_v2_check">Pastikan kode ini sama dengan yang ada di komputer Anda</string>
+    <string name="pair_v2_match">Kode cocok</string>
+    <string name="pair_v2_mismatch">Tidak cocok</string>
+    <string name="pair_v2_complete">Penyandingan selesai</string>
+    <string name="pair_v2_failed">Penyandingan gagal</string>
+    <string name="pair_v2_computer">Komputer</string>
+    <string name="approval_v2_risk">Risiko: %1$s</string>
+    <string name="approval_v2_digest">Ringkasan input: %1$s</string>
+    <string name="approval_v2_source">Sumber: %1$s</string>
+    <string name="approval_v2_allow_once">Izinkan sekali</string>
+    <string name="approval_v2_allow_session">Izinkan untuk sesi ini</string>
+    <string name="approval_v2_resolved">Permintaan ini sudah tidak tersedia.</string>
     <plurals name="widget_n_waiting">
         <item quantity="other">%1$d menunggu</item>
     </plurals>

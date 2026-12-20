@@ -7,6 +7,7 @@ import { PROVIDERS, type ProviderDef } from "../core/providers";
 import type { Settings } from "../core/state";
 import { h } from "../views/dom";
 import { t } from "../i18n/i18n";
+import { needsPairingUpgrade } from "./phone-devices";
 
 type Toggle = (on: boolean, onChange: (v: boolean) => void) => HTMLElement;
 
@@ -67,7 +68,7 @@ export function phoneSection(on: boolean, makeToggle: Toggle, settings: Settings
     detail.append(
       h("div", { class: "row" }, show),
       pairingBox,
-      devicesBlock((pairing) => pairingBox.replaceChildren(...pairingRows(pairing, () => void reveal(status, true)))),
+      devicesBlock((pairing) => pairingBox.replaceChildren(...pairingRows(pairing, () => void reveal(status, true))), status.clients),
       clients,
       h("div", { class: "hint", text: t("The phone connects to {address}", { address }) }),
       h("div", { class: "hint", text: t("If Windows asks about the firewall, allow JichoBot on private networks. The phone and this computer must be on the same Wi-Fi.") }),
@@ -527,7 +528,7 @@ export function copyLinkHint(): HTMLElement {
 }
 
 /** Phones that hold their own code. The shared code, and Pair again, are unchanged above this. */
-function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLElement {
+function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void, connectedClients: number): HTMLElement {
   const box = h("div", {});
   const redraw = () => {
     void Bridge.phoneLinkDevices()
@@ -545,7 +546,7 @@ function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLEle
             : t("Unknown");
           return h("div", { class: "row" }, h("span", {},
             h("span", { text: device.name }),
-            h("span", { class: "hint", text: `${t("Platform: {platform}", { platform })} · ${t("Last seen: {date}", { date: lastSeen })}` }),
+            h("span", { class: "hint", text: `${t("Platform: {platform}", { platform })} · ${t("Last seen: {date}", { date: lastSeen })} · ${device.secure ? t("Secure pairing") : t("Legacy pairing (v1)")}` }),
           ), revoke);
         });
         const add = h("button", { text: t("Pair a phone with its own code") });
@@ -561,8 +562,19 @@ function devicesBlock(showPairing: (pairing: PhoneLinkPairing) => void): HTMLEle
         });
         const secure = h("button", { text: t("Add phone (secure pairing)") });
         secure.addEventListener("click", () => void securePairing(box, redraw));
+        const banner = needsPairingUpgrade(list, connectedClients)
+          ? h("div", { class: "hint" },
+              h("div", { text: t("A phone is using legacy v1 pairing. Upgrade to secure pairing for per-device keys and fingerprint-signed approvals.") }),
+              (() => {
+                const upgrade = h("button", { text: t("Upgrade pairing") });
+                upgrade.addEventListener("click", () => void securePairing(box, redraw));
+                return upgrade;
+              })(),
+            )
+          : null;
         box.replaceChildren(
           h("div", { class: "hint", text: t("A phone paired with its own code stays when you press Pair again. Revoke removes only that phone.") }),
+          ...(banner ? [banner] : []),
           ...rows,
           h("div", { class: "row" }, secure, add),
         );

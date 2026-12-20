@@ -41,7 +41,7 @@ const NO_WEB_POLICY: &str = "[[rule]]\ntoolName = [\"google_web_search\", \"web_
 static RUNNING: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
 fn running() -> &'static Mutex<HashMap<String, u32>> { RUNNING.get_or_init(|| Mutex::new(HashMap::new())) }
 
-pub(crate) struct RunningChild { key: String, pid: u32, done: bool }
+pub(crate) struct RunningChild { key: String, pid: u32, done: bool, kill_guard: Option<crate::kill_switch::Guard> }
 impl RunningChild {
     pub(crate) fn register(key: &str, pid: u32, tool: &str) -> Result<Self, String> {
         // A missing id arrives as 0. Never track it: a kill aimed at 0 or 1 would hit our own process group or every process we may signal.
@@ -54,11 +54,17 @@ impl RunningChild {
             return Err(tf("{tool} is already running. Wait for it to finish or cancel it first.", &[("tool", tool)]));
         }
         runs.insert(key.to_string(), pid);
-        Ok(Self { key: key.into(), pid, done: false })
+        drop(runs);
+        let key_owned = key.to_string();
+        let kill_guard = crate::kill_switch::register(format!("cli:{key}"), Box::new(move || {
+            std::thread::spawn(move || cancel(&key_owned));
+        }));
+        Ok(Self { key: key.into(), pid, done: false, kill_guard: Some(kill_guard) })
     }
     /// The child exited and was reaped: its pid may be reused, so Drop must not kill it.
     pub(crate) fn finish(&mut self) {
         self.done = true;
+        self.kill_guard.take();
         let mut runs = running().lock().unwrap();
         if runs.get(&self.key) == Some(&self.pid) {
             runs.remove(&self.key);

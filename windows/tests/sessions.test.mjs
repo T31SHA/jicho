@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listedSessions, phaseText, pillsBesideList } from "../src/island/sessions.ts";
+import { killSwitchMessage, listedSessions, phaseText, pillsBesideList } from "../src/island/sessions.ts";
+
+test("kill switch message distinguishes stopped runs from an idle system", () => {
+  assert.equal(killSwitchMessage(2), "Stopped all agents");
+  assert.equal(killSwitchMessage(0), "Nothing was running");
+});
 
 test("the session list is the agent pills, and a v2 phase replaces the pill state", () => {
   const tasks = [

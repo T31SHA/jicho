@@ -80,7 +80,8 @@ pub fn evaluate(rules: &[Rule], tool: &str, input: &str) -> Decision {
 /// Evaluate using the current session taint. Deny rules retain precedence.
 pub fn evaluate_for_session(rules: &[Rule], tool: &str, input: &str, session_id: &str, taint: &crate::taint::TaintTracker) -> Decision {
     let decision = evaluate(rules, tool, input);
-    if decision == Decision::Allow && taint.is_tainted(session_id) && classify(tool, input) != Risk::Read { Decision::Ask } else { decision }
+    if decision == Decision::Allow && (crate::taint::detect_secret(input).is_some()
+        || (taint.is_tainted(session_id) && classify(tool, input) != Risk::Read)) { Decision::Ask } else { decision }
 }
 
 /// Classify a tool call for approval handling. For compound shell commands,
@@ -96,7 +97,7 @@ pub fn classify(tool: &str, input: &str) -> Risk {
 
 fn classify_segment(tool: &str, input: &str) -> Risk {
     let lower = input.to_ascii_lowercase();
-    if is_secret(&lower) { return Risk::Secret; }
+    if crate::taint::detect_secret(input).is_some() || is_secret(&lower) { return Risk::Secret; }
     if is_destructive(&lower) { return Risk::Destructive; }
     match tool {
         "Read" | "Grep" | "Glob" | "LS" | "read_file" | "list_dir" => Risk::Read,
@@ -237,6 +238,16 @@ mod tests {
         assert_eq!(classify("Read", "~/.ssh/id_rsa"), Risk::Secret);
         assert_eq!(classify("Bash", "echo ok; rm -rf /tmp/x"), Risk::Destructive);
         assert_eq!(classify("Bash", "echo ok; cat .env"), Risk::Secret);
+    }
+
+    #[test]
+    fn detected_credentials_are_secret_and_escalate_allow_but_not_deny() {
+        use crate::taint::TaintTracker;
+        let input = "use key AKIA1234567890ABCDEF";
+        assert_eq!(classify("Read", input), Risk::Secret);
+        let taint = TaintTracker::new();
+        assert_eq!(evaluate_for_session(&[Rule::new(Action::Allow, "Read")], "Read", input, "clean", &taint), Decision::Ask);
+        assert_eq!(evaluate_for_session(&[Rule::new(Action::Deny, "Read")], "Read", input, "clean", &taint), Decision::Deny);
     }
 
     #[test]

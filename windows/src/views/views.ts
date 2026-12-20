@@ -221,8 +221,10 @@ function buildOverview(actions: ViewActions): ViewHost {
   );
   const left = card(null, leftBody, jump);
   const sessionsEl = h("div", { class: "session-list" });
+  const stopAgents = btn(tl("Stop all agents"), "secondary", () => { void Bridge.killSwitchEngage(); });
+  const sessionsPanel = h("div", { class: "session-panel" }, h("div", { class: "session-list-head" }, stopAgents), sessionsEl);
   const pills = h("div", { class: "pills" });
-  const right = card(null, sessionsEl, pills);
+  const right = card(null, sessionsPanel, pills);
   // Opened from a plan pill in the header: stands in for the left card.
   const plan = new PlanCard();
   let planTimer: number | null = null;
@@ -451,6 +453,7 @@ function buildOverview(actions: ViewActions): ViewHost {
       const beside = pillsBesideList(State.tasks, State.focusId);
       const sessions = beside.list;
       const others = beside.pills;
+      stopAgents.style.display = sessions.length >= 2 && sessions.some((task) => task.state === "working") ? "" : "none";
       const pillKey = [
         sessions.map((t) => `${t.id}:${t.name}:${t.state}:${t.corePhase ?? ""}`).join("|"),
         others.map((t) => `${t.id}:${t.color}:${t.pillBadge ?? ""}`).join("|"),

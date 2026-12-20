@@ -3,6 +3,7 @@
 
 import { Tracked, Spring, clamp } from "../core/anim";
 import { Bridge, IS_TAURI, onDragDrop, type DragDropPayload } from "../core/bridge";
+import { createTripleEscapeDetector } from "../core/kill-switch";
 import {
   CLOSED_BOT_D, CLOSED_H, closedContent, closedIsland, closedWidth, type ClosedContent,
 } from "../core/closed";
@@ -1020,6 +1021,13 @@ export class Island {
   // ── Input ───────────────────────────────────────────────────────────────────
 
   private wireInput() {
+    const detectTripleEscape = createTripleEscapeDetector();
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && detectTripleEscape(Date.now(), e.repeat)) {
+        void Bridge.killSwitchEngage();
+      }
+    }, true);
+
     // Folded, the window is only the closed island (or the wake strip): the
     // pointer coming onto it is all there is to hear, and it wakes the island.
     const wake = () => {
